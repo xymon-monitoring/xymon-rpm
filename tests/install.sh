@@ -341,7 +341,7 @@ check "the shared unit survived and the drop-ins swapped back" \
 	 test -f /usr/lib/systemd/system/xymonlaunch.service.d/client.conf &&
 	 ! test -e /usr/lib/systemd/system/xymonlaunch.service.d/server.conf"
 
-check "client-local survived the demotion (its rich dependency held)" \
-	"rpm -q xymon-client-local"
+check "local analysis survived the demotion (xymond_client comes with the client)" \
+	"test -x /usr/lib/xymon/server/bin/xymond_client"
 
 exit "$fail"
