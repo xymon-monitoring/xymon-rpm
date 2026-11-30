@@ -106,8 +106,9 @@ tr '\0' ' ' < /proc/"$(systemctl show -p MainPID --value xymonlaunch)"/cmdline; 
   it, rpm keeps your copy, so nothing upstream changes in it reaches the host.
   The day it does change, you get a `.rpmnew` to merge by hand. A drop-in
   belongs to you, and the shipped file keeps upgrading.
-- **Analyse locally.** Install `xymon-client-local`, put rules in
-  `localclient.cfg`, add `--local` to the client's entry in `clientlaunch.cfg`.
+- **Analyse locally.** The client already ships `xymond_client`, so put rules
+  in `localclient.cfg` and add `--local` to the client's entry in
+  `clientlaunch.cfg`. (This was the separate `xymon-client-local` package.)
 
 ## Server tasks
 
