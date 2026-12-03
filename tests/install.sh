@@ -61,6 +61,16 @@ check "the shared unit and the role dispatcher resolve" \
 check "the dispatcher will pick the client role (no server tree)" \
 	"test ! -x /usr/lib/xymon/server/bin/xymond"
 
+# xymond_client was the xymon-client-local subpackage; it is part of the
+# client package now, so a client can evaluate thresholds locally (--local).
+# It is a separate binary from the server daemon xymond, so the role above is
+# still the client's.
+check "the client-only host ships xymond_client for local analysis" \
+	"test -x /usr/lib/xymon/server/bin/xymond_client"
+
+check "the client provides xymon-client-local, the subpackage folded into it" \
+	"rpm -q --provides xymon-client | grep -q '^xymon-client-local'"
+
 check "the client role drop-in is installed, the server one is not" \
 	"test -f /usr/lib/systemd/system/xymonlaunch.service.d/client.conf &&
 	 ! test -e /usr/lib/systemd/system/xymonlaunch.service.d/server.conf"
@@ -140,7 +150,7 @@ check "the embedded client configs are still marked config" \
 
 echo "== installing the remaining subpackages =="
 # Actually the remaining ones: the server and client rpms are excluded
-# (installed above / conflicting), leaving client-local, devel, tools.
+# (installed above / conflicting), leaving devel and tools.
 set -- $(find "$rpmdir" -name '*.rpm' \
 	! -name 'xymon-[0-9]*' ! -name 'xymon-client-[0-9]*' \
 	! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*.src.rpm')
@@ -149,7 +159,7 @@ dnf -y install "$@"
 
 echo "== checking the server host =="
 check "all server-side packages are installed" \
-	"rpm -q xymon xymon-client-local xymon-devel xymon-tools"
+	"rpm -q xymon xymon-devel xymon-tools"
 
 # The devel package is only useful if the relative includes still resolve,
 # so compile against it rather than merely checking the files exist.
@@ -331,7 +341,7 @@ check "the shared unit survived and the drop-ins swapped back" \
 	 test -f /usr/lib/systemd/system/xymonlaunch.service.d/client.conf &&
 	 ! test -e /usr/lib/systemd/system/xymonlaunch.service.d/server.conf"
 
-check "client-local survived the demotion (its rich dependency held)" \
-	"rpm -q xymon-client-local"
+check "local analysis survived the demotion (xymond_client comes with the client)" \
+	"test -x /usr/lib/xymon/server/bin/xymond_client"
 
 exit "$fail"

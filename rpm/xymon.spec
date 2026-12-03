@@ -249,6 +249,12 @@ Conflicts:      xymon-client
 # obsoleter, which holds only while every channel publishes both packages,
 # as one spec does. Goes with the %%pretrans migration it completes.
 Obsoletes:      xymon-client < 4.3.31-1
+# xymon-client-local was folded into the client package and is absorbed here
+# too: the server already ships xymond_client (its own analysis). Obsolete it
+# so a server that had it upgrades cleanly, and provide it so anything that
+# required it stays satisfied.
+Obsoletes:      xymon-client-local < %{version}-%{release}
+Provides:       xymon-client-local = %{version}-%{release}
 # The embedded client's collectors shell out to these, same as the
 # standalone client's (see the client package's net-tools comment).
 Requires:       net-tools
@@ -293,32 +299,25 @@ Recommends:     logrotate
 # semanage, for labeling client/bin in %%posttrans; weak for the server's
 # reason.
 Recommends:     policycoreutils-python-utils
+# xymond_client was the xymon-client-local subpackage; it is part of this
+# package now, so a host that had it upgrades cleanly and anything that
+# required it is still satisfied.
+Obsoletes:      xymon-client-local < %{version}-%{release}
+Provides:       xymon-client-local = %{version}-%{release}
 
 %description client
 Client-side data collection for Xymon. It gathers CPU, memory, filesystem,
 process and log data from the local system and reports it to a Xymon
 server, which evaluates the data against its configured thresholds.
 
+It also ships xymond_client, so a client can evaluate thresholds locally
+rather than on the server: add --local to the client's entry in
+clientlaunch.cfg (configured through localclient.cfg). This was the separate
+xymon-client-local package.
+
 Install it on hosts that are not the Xymon server. The server package
 embeds this same client and conflicts with this package: a host is one
 role or the other, and both run it as xymonlaunch.service.
-
-%package client-local
-Summary:        Local threshold analysis for the Xymon client
-# Either role satisfies this: the server ships xymond_client itself and
-# the standalone client needs this package to get it.
-#
-# The binary stays in the xymon package as well, rather than being moved
-# out into this one: a server needs xymond_client for its own analysis, so
-# removing it there would break every server that did not also install
-# this package. Shipping it twice is the cheaper of the two.
-Requires:       (xymon = %{version}-%{release} or xymon-client = %{version}-%{release})
-
-%description client-local
-Installs xymond_client on a client machine, so thresholds can be evaluated
-locally instead of on the server. Configure it through localclient.cfg,
-which the xymon-client package installs, and add --local to the client's
-entry in clientlaunch.cfg.
 
 %package devel
 Summary:        Headers and static libraries for building Xymon modules
@@ -1032,9 +1031,14 @@ exit 0
 %if %{with selinux}
 %{_datadir}/selinux/*/xymon-client.pp
 %endif
-
-%files client-local
-%license COPYING
+# xymond_client lets a client evaluate thresholds locally (--local in
+# clientlaunch.cfg, localclient.cfg above). It was the xymon-client-local
+# subpackage; folded in here so local analysis is a config choice, not a
+# separate package. The server ships it too, for its own analysis, but the
+# two packages conflict so it is never installed twice. The server/bin
+# directory is owned here for a client-only host.
+%dir %{xymonhome}/server
+%dir %{xymonhome}/server/bin
 %{xymonhome}/server/bin/xymond_client
 %{_mandir}/man8/xymond_client.8*
 %{_mandir}/man5/analysis.cfg.5*

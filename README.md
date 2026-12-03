@@ -14,8 +14,7 @@ built from the upstream tree with **no source patches** — the spec has zero
 | Package | Contents |
 | --- | --- |
 | `xymon` | the server, including the client component it runs on itself |
-| `xymon-client` | the same client packaged alone, for every non-server host |
-| `xymon-client-local` | `xymond_client` on a client, for local threshold analysis |
+| `xymon-client` | the same client packaged alone, for every non-server host; ships `xymond_client` too, so a client can analyse thresholds locally (`--local`) |
 | `xymon-devel` | headers, static libraries, and a pkg-config file (`xymon.pc`) for building modules; pulls in `pcre2-devel` |
 | `xymon-tools` | diagnostics: xymonstackio, xymonlocator, xymonavailability, xymonloadhosts, xymonnetprobe, and their manual page `xymontools(1)` |
 
