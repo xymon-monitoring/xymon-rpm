@@ -64,8 +64,20 @@ if ! dnf -y $opts install xymon >/dev/null 2>&1; then
 	echo "SKIP     nothing published for this release yet -- no fixture to upgrade from"
 	exit 0
 fi
-echo "         published: $(rpm -q --qf '%{version}-%{release}' xymon)"
-echo "         building:  $(rpm -qp --qf '%{version}-%{release}' "$new_server" 2>/dev/null)"
+published=$(rpm -q --qf '%{version}-%{release}' xymon)
+building=$(rpm -qp --qf '%{version}-%{release}' "$new_server" 2>/dev/null)
+echo "         published: $published"
+echo "         building:  $building"
+
+# A rebuild with nothing new -- upstream and the packaging unchanged since the
+# last publish -- has the published package's version. dnf takes that as a
+# successful no-op: no scriptlet and no migration runs, and the checks below
+# would report what the fixture already had, or fail on what only a scriptlet
+# restores (XYMONRUNDIR), with nothing to do with this build.
+if [ "$published" = "$building" ]; then
+	echo "SKIP     this build is the one already published -- no upgrade to exercise"
+	exit 0
+fi
 
 echo "== seeding the state an admin would have =="
 
