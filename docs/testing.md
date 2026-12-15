@@ -42,11 +42,14 @@ link to this repository's own issue of that number.
 ## Two that earn their place
 
 - **`upgrade.sh`** is the only suite starting from a non-empty root, so the
-  only one that exercises `%pretrans` (the layout migration). It upgrades from
-  the snapshot channel, so a preview build skips it: a preview is another line
-  and would read as a downgrade. A preview's packaging is main's, tested by the
-  snapshot builds. A rebuild with the published version skips it too, upstream
-  and the packaging unchanged: there is no upgrade to exercise.
+  only one that exercises `%pretrans` (the layout migration). It runs twice:
+  from the snapshot channel, and from the stable one (`UPGRADE_FROM=stable`),
+  the step every user takes at a release and the only one that can still hold
+  files a later build dropped. From the snapshot channel a preview build skips
+  it: a preview is another line and would read as a downgrade. A preview's
+  packaging is main's, tested by the snapshot builds. A rebuild with the
+  published version skips it too, upstream and the packaging unchanged: there
+  is no upgrade to exercise.
 - **`monitoring.sh`** is the only suite that checks the thing actually
   *monitors*. It asserts the server analyses its own client into `cpu`,
   `disk`, `memory` and `procs`. The board is read *before* any client runs, so
