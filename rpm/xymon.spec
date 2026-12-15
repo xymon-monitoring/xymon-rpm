@@ -152,7 +152,8 @@ Source16:       clientupdate
 # the static www trees -> %%{_datadir}/xymon/www, from www/ itself or from
 # the flat %%{_datadir}/xymon of the layout before. Contents are carried over,
 # so an admin's edited xymonclient.cfg or a custom gif survives; whatever
-# the package ships is overwritten a moment later anyway.
+# the package still ships is overwritten a moment later anyway, and what it
+# no longer ships is removed in %%posttrans.
 %global migrate_tree %{expand:
 -- mkdir -p: posix.mkdir makes one level only, and the new parents
 -- (/usr/share/xymon) do not exist yet on a host still running the old
@@ -732,6 +733,15 @@ done
 %endif
 
 %posttrans
+# Help files shipped up to 4.3.31 and dropped with xymon#730, which removed
+# the Big Brother and Hobbit upgrade path. %%pretrans moved them with the
+# rest of help/, out of the old package's path, so erasing it no longer
+# finds them and nothing owns them. Named, because once moved a file the
+# old package owned cannot be told apart from one the admin added.
+for f in Renaming-430.txt bb-to-xymon.html upgrade-to-430.txt; do
+    rm -f "%{_datadir}/xymon/www/help/$f"
+done
+
 # In %%posttrans, not %%post: semanage comes from a weak dependency, which
 # does not order the transaction -- on Fedora 44 dnf installed it after
 # this package, %%post found no semanage, and nothing was labeled. By now
