@@ -171,6 +171,14 @@ check "a module can be compiled against xymon-devel" \
 	"printf '#include \"libxymon.h\"\\nint main(void){return 0;}\\n' > /tmp/t.c &&
 	 cc -I/usr/include/xymon/include -c /tmp/t.c -o /tmp/t.o"
 
+# And linked, with the flags the shipped xymon.pc gives: the archives are
+# static, so every library they call must be in its Libs and installed by
+# -devel's requirements. Compiling alone never sees a missing one.
+command -v pkg-config >/dev/null 2>&1 || dnf -y install pkgconf-pkg-config >/dev/null 2>&1 || :
+check "a module links against xymon-devel with pkg-config's flags" \
+	"printf '#include \"libxymon.h\"\\nint main(void){return sendmessage(\"x\", \"127.0.0.1\", 1, NULL) == 0;}\\n' > /tmp/l.c &&
+	 cc /tmp/l.c \$(pkg-config --cflags --libs xymon) -o /tmp/l"
+
 # %pre creates the account; if shadow-utils were missing from Requires(pre)
 # the scriptlet would have failed silently on a minimal image.
 check "the xymon user exists" \
