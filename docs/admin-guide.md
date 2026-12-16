@@ -118,12 +118,15 @@ tr '\0' ' ' < /proc/"$(systemctl show -p MainPID --value xymonlaunch)"/cmdline; 
   already listed is ignored. Rename the existing entry instead. An unmatched
   host still shows green from network tests while its client data is never
   analysed.
-- **Web access.** The UI is `http://<server>/xymon/`. firewalld's default
-  zone does not admit HTTP, so with firewalld running, let browsers in. If
+- **Web access.** The UI is `http://<server>/xymon/`. The packages install
+  no web server, only the Apache config, so unless another server is
+  configured, install and start httpd. firewalld's default zone does not
+  admit HTTP, so with firewalld running, let browsers in. If
   httpd serves the UI over TLS, add `--add-service=https` too; `mod_ssl` is
   not pulled in by these packages.
 
   ```sh
+  dnf install httpd && systemctl enable --now httpd
   firewall-cmd --permanent --add-service=http && firewall-cmd --reload
   ```
 

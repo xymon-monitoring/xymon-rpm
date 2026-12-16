@@ -57,6 +57,14 @@ Xymon Project (RPM signing key)
 BD24 FB87 154D 561B 66F6  66DF 639D E923 AA08 904A
 ```
 
+The server's web pages need a web server, which the packages do not pull
+in: they require only `httpd-filesystem`, so another server can be
+configured instead. For Apache, after `dnf install xymon`:
+
+```sh
+dnf install httpd && systemctl enable --now httpd
+```
+
 Every host runs the same unit, `xymonlaunch.service`, which picks the server
 or client role by which package is installed. A client-only host sets the
 server address (`XYMSRV`) in `/etc/xymon-client/xymonclient.cfg`, then runs
