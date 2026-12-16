@@ -11,6 +11,11 @@
 # other distributions document here is read only by their patched
 # clients, not by this packaging.
 
+# How long, in seconds, the client waits at start for its Xymon server to
+# answer before running anyway (0: do not wait). Only the client role waits;
+# a server's own client reports over 127.0.0.1.
+# XYMONCLIENT_WAIT=90
+
 # Both names below are upstream's own: xymoncmd fills them in from
 # uname when they are unset, and honours them when they are set.
 

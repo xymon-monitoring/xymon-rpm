@@ -5,8 +5,8 @@
 # 
 # To edit where this host's client tasks report to, set XYMSRV in
 # /etc/xymon-client/xymonclient.cfg. (On a server that is
-# normally 127.0.0.1: the server monitors itself through its own
-# embedded client.)
+# normally 127.0.0.1: the server monitors itself through the client
+# xymon-client installs beside it.)
 # 
 # On systemd systems, --no-daemon is passed in the xymonlaunch unit 
 # file, but the log file (if any) for xymonlaunch should be set here.

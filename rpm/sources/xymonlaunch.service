@@ -1,16 +1,13 @@
-# One unit for both roles. The xymon (server) and xymon-client packages
-# conflict -- a host is either a server or a client -- and each package
-# ships this same unit. The role is decided by xymonlaunch-run, which
-# picks the server tree when it is installed and the client tree
-# otherwise, so "systemctl status xymonlaunch" means the same thing on
+# One unit for both roles, shipped by xymon-client, which every host has; a
+# server adds the xymon package. The role is decided by xymonlaunch-run,
+# which picks the server tree when the server's drop-in is installed and the
+# client tree otherwise, so "systemctl status xymonlaunch" means the same thing on
 # every host and no second unit ever needs guarding against this one.
 #
-# The base unit carries the CLIENT role's semantics; each package ships
-# a drop-in under xymonlaunch.service.d for what its role changes
-# (server.conf: protect xymond's children on stop; client.conf: wait
-# for the network). Drop-ins, not two unit files, because both packages
-# are built from one rpm buildroot, which can hold only one file per
-# path.
+# The base unit carries the CLIENT role's semantics; the server package
+# ships server.conf under xymonlaunch.service.d to protect xymond's
+# children on stop. client.conf, from xymon-client, sets nothing on this
+# path and marks the client package as installed.
 
 [Unit]
 Description=Xymon systems and network monitor
