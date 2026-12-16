@@ -322,6 +322,13 @@ check "xymon-devel provides xymon-static" \
 check "and it is the one carrying the archives" \
 	"rpm -qlp $devel | grep -q '\.a$'"
 
+echo "== the server diagnostics come with the server =="
+# Without it, xymon-tools installs on a client-only host and gives it a
+# server/ directory holding five programs with nothing to inspect.
+tools=$(one_rpm 'xymon-tools-[0-9]*.rpm') || exit 1
+check "xymon-tools requires the server at the same version" \
+	"rpm -qp --requires $tools | grep -qE '^xymon = '"
+
 echo "== every build-id link points into its own package =="
 # xymon %excludes the binaries xymon-tools ships, yet rpm still gave it
 # their /usr/lib/.build-id links, dangling unless xymon-tools is
