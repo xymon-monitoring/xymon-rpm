@@ -44,6 +44,12 @@
 # in init_t whatever their label. Xymon under mls needs a policy of its own.
 %global selinux_variants targeted minimum
 
+# xymon %%excludes the binaries xymon-tools ships, but rpm still gives it
+# their /usr/lib/.build-id links, dangling unless xymon-tools is
+# installed (xymon-rpm#150). alldebug keeps every such link in the
+# -debuginfo packages instead, where nothing is excluded.
+%global _build_id_links alldebug
+
 %global xymonhome  %{_prefix}/lib/xymon
 
 # The per-role drop-ins. Named once: %%install, %%files and the %%preun
