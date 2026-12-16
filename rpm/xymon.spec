@@ -719,9 +719,9 @@ movetree("%{xymonhome}/client/etc", "%{_sysconfdir}/xymon-client")
 # uname -n, and xymond_client silently drops a report whose host it
 # cannot find: it logs "Client report from host X" and returns before
 # running a single check, so cpu, disk, memory and procs never appear
-# while the host still shows green from the network tests. Adding a
-# second entry does not fix it either -- Xymon keys hosts by address, so
-# another 127.0.0.1 line is ignored. The entry has to be renamed.
+# while the host still shows green from the network tests. A second
+# 127.0.0.1 entry for uname -n would work too (Xymon keys hosts by name),
+# but renaming the one entry keeps the server listed once.
 if [ $1 -eq 1 ]; then
     sed -i -e "s/^XYMONSERVERHOSTNAME=.*/XYMONSERVERHOSTNAME=\"$(uname -n)\"/" \
            -e "s/^XYMONSERVERWWWNAME=.*/XYMONSERVERWWWNAME=\"$(uname -n)\"/" \
