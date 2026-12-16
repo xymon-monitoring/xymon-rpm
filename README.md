@@ -189,7 +189,7 @@ docker exec -it snap bash
 
 **Install Xymon in the running container, not in a `Dockerfile`:** `%post`
 writes the host name it sees into the server's configuration, and in an image
-build that is the builder's. Deploying as an image: [docs/roadmap.md](docs/roadmap.md).
+build that is the builder's. Deploying as an image: [xymon-rpm#169](https://github.com/xymon-monitoring/xymon-rpm/issues/169).
 
 ## Targets
 
@@ -213,7 +213,7 @@ rpm/sources/            runtime integration (unit, drop-ins, logrotate, sysusers
 rpm/terabithia/         archived reference material, not built
 build/                  publish.sh signs and publishes; mkrepofile.sh and
                         mkindex.sh write the .repo file and the landing page
-docs/                   admin guide, design notes, pipeline, testing, roadmap
+docs/                   admin guide, design notes, pipeline, testing
 tests/                  see Testing
 ```
 
