@@ -712,6 +712,8 @@ movetree("%{xymonhome}/client/etc", "%{_sysconfdir}/xymon-client")
 # being promoted -- installing the server is the decision to run one.
 %systemd_post xymonlaunch.service
 %tmpfiles_create %{_tmpfilesdir}/xymon.conf
+# The backfeed-queue limits apply now rather than at the next boot.
+%sysctl_apply 70-xymon.conf
 # Replace the placeholder baked in at build time (see %%build).
 #
 # hosts.cfg gets the same treatment, and it is not cosmetic. The build
