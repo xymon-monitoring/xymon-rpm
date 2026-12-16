@@ -220,6 +220,8 @@ echo "== removing the client on a server removes both and tears down =="
 dnf -y install "$server" >/dev/null
 systemctl enable --now "$unit" >/dev/null 2>&1 || :
 sleep 3
+since=$(date '+%Y-%m-%d %H:%M:%S')
+sleep 1
 dnf -y remove xymon-client >/dev/null
 check "both packages are gone" \
 	"! rpm -q xymon && ! rpm -q xymon-client"
@@ -227,6 +229,13 @@ check "removing the packages stopped the unit" \
 	"! systemctl is-active --quiet $unit"
 check "removing the packages left no enablement behind" \
 	"! systemctl is-enabled $unit 2>/dev/null | grep -q enabled"
+# The server's %preun stops the server role; nothing may start the client
+# role before the client's own %preun, a start the removal stops at once.
+check "removing both packages started nothing on the way" \
+	"! journalctl -u $unit --since '$since' --no-pager -o cat | grep -q '^Started '"
+sleep 2
+check "and no Xymon process outlives them" \
+	"! pgrep -f /usr/lib/xymon/ >/dev/null"
 
 echo "== a running httpd follows the web config on install and removal =="
 # The %post reload is guarded on /run/systemd/system, so install.sh
