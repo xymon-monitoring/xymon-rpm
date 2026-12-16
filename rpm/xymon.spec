@@ -261,8 +261,10 @@ Requires(pre):  shadow-utils
 # A server is a client with the server added: the client tree, its
 # configuration and the unit belong to xymon-client, and this package adds
 # the server tree, the web and the server's drop-in. Each file has one
-# owner. Role changes are dnf install xymon and dnf remove xymon. The same
-# build, so the two must stay at the same version.
+# owner. Role changes are dnf install xymon and dnf remove --noautoremove
+# xymon: a plain remove also takes xymon-client when it came in as this
+# package's dependency. The same build, so the two must stay at the same
+# version.
 Requires:       xymon-client = %{version}-%{release}
 # Owns the apache group that rep and snap are chgrp'd to, and the
 # /etc/httpd/conf.d directory the web config drops into. rpm >= 4.19
@@ -854,10 +856,10 @@ if [ -d /run/systemd/system ] && systemctl is-active --quiet xymonlaunch.service
 fi
 
 %preun
-# Erase only: a demotion (dnf remove xymon), or the first half of removing
-# both packages. The server is stopped here, while server.conf still
-# applies: that keeps xymond's children alive through the stop so they
-# finish their checkpoints. Enablement belongs to the unit, which is
+# Erase only: a demotion (dnf remove --noautoremove xymon), or the first
+# half of removing both packages. The server is stopped here, while
+# server.conf still applies: that keeps xymond's children alive through the
+# stop so they finish their checkpoints. Enablement belongs to the unit, which is
 # xymon-client's: it stays, and %%postun brings the client role up.
 if [ $1 -eq 0 ]; then
     systemctl stop xymonlaunch.service >/dev/null 2>&1 || :
