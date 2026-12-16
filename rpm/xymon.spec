@@ -294,6 +294,12 @@ Requires(pre):  shadow-utils
 # server requires this package, so the account exists before it installs.
 %{?sysusers_requires_compat}
 %{?systemd_requires}
+%if %{with selinux}
+# %%post loads xymon-client.pp with semodule, and %%postun removes it, as
+# the server does with its own module: the same ordering requirement.
+Requires(post):   policycoreutils
+Requires(postun): policycoreutils
+%endif
 # xymonclient-linux.sh hardcodes ifconfig, netstat and route with no
 # ip/ss fallback; without them the ifstat/ports/route sections silently
 # arrive empty.
