@@ -137,8 +137,8 @@ Source16:       clientupdate
 # Deliberately no xymon#NNN here: nothing upstream deletes this glob, and a
 # citation in a spec comment names what would -- to a reader, and to
 # tests/compensations.sh, which would ask for the glob to be deleted the day
-# that pull request merged. docs/roadmap.md *The client's drop-in directories*
-# carries the upstream pull request and the decision.
+# that pull request merged. xymon-rpm#66 carries the upstream pull request
+# and the decision.
 %global client_tree_filelist %{expand:
 %{xymonhome}/client
 %dir %{_sysconfdir}/xymon-client
