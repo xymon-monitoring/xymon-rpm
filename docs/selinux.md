@@ -39,8 +39,8 @@ connect to it (the `httpd_can_network_connect` boolean would let every httpd
 script reach any port). It also lets the CGIs flush the RRD sockets and read
 `var_log_t` files (acknowledgements, notifications), and fping use its temp
 files. `xymon-client.te` lets `ifconfig` append to the client's temp files.
-`%post` loads them into `targeted` and `minimum`, best effort, so a container
-or a host with SELinux disabled skips them.
+`%post` tries to load them into `targeted` and `minimum` and ignores a
+failure, so a container or a host with SELinux disabled installs normally.
 
 **The `mls` policy is not supported.** The modules need
 `unconfined_service_t` and the `initrc_*` types, which only `targeted` and

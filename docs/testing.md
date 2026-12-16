@@ -8,7 +8,7 @@ fail at the cheapest suite that can see it.
 
 | Suite | Reads / needs | Runs in |
 | --- | --- | --- |
-| `vercmp.sh` | the `Release` strings only | every `rpm` build |
+| `vercmp.sh` | the `Release` strings, and upstream's `version.h` and release tags | every `rpm` build |
 | `packages.sh` | the rpms, uninstalled | every `rpm` build |
 | `publish.sh` | a throwaway tree and key | every `rpm` build |
 | `install.sh` | installs into the build container | every `rpm` build |
@@ -28,9 +28,9 @@ triggers).
 
 ## `upgrade.sh`
 
-The only suite that starts from a non-empty root, so the only one that runs
-`%pretrans`: the layout moves, or, from a published build with the previous
-layout, the refusal. CI runs it from the snapshot channel and, with
+The only suite that starts from an installed Xymon, so the only one where
+`%pretrans` has something to do: the layout moves, or, from a published build
+with the previous layout, the refusal. CI runs it from the snapshot channel and, with
 `UPGRADE_FROM=stable`, from the stable one, the only channel that can still
 hold files a later build dropped. It skips, and passes, for a preview build
 upgrading from the snapshot channel (another line, which would read as a
@@ -59,5 +59,6 @@ tests/packages.sh path/to/rpms/
   `curl-minimal`. Run `dnf -y swap curl-minimal curl` first. CI runs it on
   el10 and fc44 only.
 - **Comparing against a build from before a change:** the published snapshot
-  will not do, since every non-docs push to `main` republishes it. Build the
+  will not do, since every push to `main` touching `rpm/`, `build/` or
+  `.github/` publishes a new one. Build the
   earlier commit instead.
