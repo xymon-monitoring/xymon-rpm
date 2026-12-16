@@ -22,9 +22,9 @@ fail at the cheapest suite that can see it.
 The first four run in the container matrix. The next three are separate jobs
 on `el10` and `fc44`, because they need PID 1, a non-empty root, or daemons
 that would disturb the install test; `publish` waits on them. The last three
-read no rpm and run in workflows of their own, so they never gate a release
-([upstream.md](upstream.md) *Drift detection* gives `docs-drift.yml`'s
-triggers).
+read no rpm and run in workflows of their own, so they never gate a release.
+`docs-drift.yml` runs nightly, on dispatch, and on pushes to `main` that touch
+a document, a spec, a checker or the workflow.
 
 ## `upgrade.sh`
 

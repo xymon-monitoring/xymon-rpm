@@ -60,13 +60,29 @@ default 6 hours. Re-running it is the fix.
 | --- | --- |
 | Enable build repositories | EPEL and CRB on EL, for `rrdtool-devel` and `c-ares-devel` |
 | Checkout packaging | full history: the packaging commit is half of a snapshot's `Release` |
-| Checkout xymon source | resolves `xymon_ref` ([upstream.md](upstream.md) *How the upstream ref is selected*) |
+| Checkout xymon source | resolves `xymon_ref` (*How the upstream ref is selected*, below) |
 | Compute version | the release, snapshot or preview `Release` (README *Versioning*) |
 | Create source tarball | `git archive` of `HEAD`, made as upstream's release tarball is; for a `rel-*` tag, checked against the release's `.sha256` |
 | Parse the spec | `rpmspec -P`, which fails on a lua `#` comment |
 | Install build dependencies, Build | `dnf builddep`, `rpmbuild -ba` |
 | Verify version ordering, Package checks, Publish checks, Install test | `vercmp.sh`, `packages.sh`, `publish.sh`, `install.sh` ([testing.md](testing.md)) |
 | upload-artifact | `pub-<target>`, or `canary-<target>`, which `publish` never downloads |
+
+## How the upstream ref is selected
+
+The build clones `https://github.com/xymon-monitoring/xymon.git` and checks out
+`XYMON_REF`, the `workflow_dispatch` input `xymon_ref` (default `main`): a
+branch, tag or sha; a pull request as `pr/NNN` or `refs/pull/NNN/head`, fetched
+explicitly; or a `preview-X.Y.Z-N` tag, fetched from
+[xymon-experimental](https://github.com/xymon-monitoring/xymon-experimental).
+
+The source tarball is `git archive` of the checked-out `HEAD`, made with the
+recipe of upstream's release workflow (`tar.umask=0022`, `gzip -n -9`), so for
+a `rel-*` tag it is byte for byte the tarball the release publishes. The build
+checks it against the release's `.sha256` and fails if they differ or the file
+cannot be fetched. A missing `.sha256` only warns for releases before 4.3.31,
+which have none; from 4.3.31 on it fails (the release is not published yet),
+and the next night's dispatch retries.
 
 ## Publishing
 

@@ -105,7 +105,7 @@ echo "== the tracking issue's pull request table matches the pull requests =="
 # time an upstream pull request moves, which no commit here marks. The doc's
 # *Gaps sent back upstream* links to it, and that link is the one place its
 # number is written, so the doc and these checks cannot point at two issues.
-issue=$(sed -n '/^## Gaps sent back upstream/,/^## Drift detection/p' "$doc" |
+issue=$(sed -n '/^## Gaps sent back upstream/,/^## Where the packaging should eventually live/p' "$doc" |
 	grep -oE 'xymon-rpm/issues/[0-9]+' | head -1 | grep -oE '[0-9]+$' || :)
 
 if ! command -v gh >/dev/null 2>&1; then

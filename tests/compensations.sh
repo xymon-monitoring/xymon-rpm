@@ -61,7 +61,7 @@ cited=$(grep -ohE 'xymon#[0-9]+' $specs | grep -oE '[0-9]+' | sort -u)
 
 # The issue is found through the link in docs/upstream.md, the one place its
 # number is written; tests/docs.sh finds it the same way.
-issue=$(sed -n '/^## Gaps sent back upstream/,/^## Drift detection/p' docs/upstream.md |
+issue=$(sed -n '/^## Gaps sent back upstream/,/^## Where the packaging should eventually live/p' docs/upstream.md |
 	grep -oE 'xymon-rpm/issues/[0-9]+' | head -1 | grep -oE '[0-9]+$' || :)
 [ -n "$issue" ] || { echo "NOT OK   docs/upstream.md *Gaps sent back upstream* links to no xymon-rpm issue"; exit 1; }
 command -v gh >/dev/null 2>&1 || { echo "NOT OK   gh not found -- cannot read the tracking issue"; exit 1; }
