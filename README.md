@@ -132,7 +132,9 @@ removes the server too. File
 locations and everyday tasks are in [docs/admin-guide.md](docs/admin-guide.md).
 
 **Servers on the previous layout cannot upgrade in place.** In the stable
-4.3.31 packages, and in snapshots and previews built before 16 December 2026,
+4.3.31 packages, and in snapshots and previews whose packaging predates
+[xymon-rpm#158](https://github.com/xymon-monitoring/xymon-rpm/pull/158)
+(16 December 2026; the 4.3.32 previews published so far included),
 `xymon` shipped the client tree itself and conflicted with `xymon-client`.
 The new packages refuse to upgrade such a server and leave it as it is. Back
 up `/etc/xymon` and `/etc/xymon-client`, run `dnf remove xymon && dnf install
@@ -170,7 +172,8 @@ dnf install xymon-4.3.32         # 4.3.32's latest preview
 
 A milestone's release, `X.Y.Z-1`, outranks all its previews. The nightly
 **previews** workflow (01:47 UTC) builds each new preview like `main`, with
-the same tests except `upgrade.sh`, and retries a failed one the next night.
+the same tests except the upgrade from a snapshot, and retries a failed one
+the next night.
 
 ### Trying a snapshot without a host
 
@@ -353,8 +356,8 @@ GPL version 2 text. Two things keep their own terms:
 
 - **Xymon itself**, which the packages contain: GPL version 2 with an
   OpenSSL linking exemption, plus a few BSD-like or public-domain files (its
-  `README` and `COPYING` say which). The spec's `License:` tag describes
-  that, not this repository.
+  `README` and `COPYING` say which). The spec's `License:` tag,
+  `GPL-2.0-only`, is Xymon's, not this repository's.
 - **The `rpm/sources/` files copied or adapted from Xymon's `devel`
   branch** keep Xymon's GPL version 2; [docs/upstream.md](docs/upstream.md)
   lists them.
