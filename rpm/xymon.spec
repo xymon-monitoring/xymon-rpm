@@ -860,20 +860,14 @@ fi
 # half of removing both packages. The server is stopped here, while
 # server.conf still applies: that keeps xymond's children alive through the
 # stop so they finish their checkpoints. Enablement belongs to the unit, which is
-# xymon-client's: it stays, and %%postun brings the client role up.
+# xymon-client's: on a demotion it stays, and xymon-client's file trigger
+# brings the client role up once the transaction is over.
 if [ $1 -eq 0 ]; then
     systemctl stop xymonlaunch.service >/dev/null 2>&1 || :
 fi
 
 %postun
 %systemd_postun_with_restart xymonlaunch.service
-# A demotion: the client package stays, with the unit. Bring the client role
-# up if the unit is enabled; a disabled one stays as the admin left it.
-if [ $1 -eq 0 ] && [ -e %{clientconf} ] && [ -d /run/systemd/system ] &&
-   systemctl is-enabled --quiet xymonlaunch.service 2>/dev/null; then
-    systemctl daemon-reload >/dev/null 2>&1 || :
-    systemctl start xymonlaunch.service >/dev/null 2>&1 || :
-fi
 # The removal half of the %%posttrans reload. The conf.d drop-in is gone, but a
 # running httpd keeps serving /xymon from the config it last read, aliased
 # to trees just deleted, until something reloads it. Erase only: on an
@@ -1016,8 +1010,29 @@ rmdir %{xymonhome}/server/bin %{xymonhome}/server 2>/dev/null || :
 %preun client
 # The unit is this package's: erasing it disables and stops the service.
 # The server requires this package, so on a server it is erased after
-# xymon, whose %%preun has already stopped the server role.
+# xymon, whose %%preun has already stopped the server role -- with the
+# server's KillMode=process, which leaves xymond's children and the
+# collector's commands (a vmstat lasts ten minutes) in the unit. They go
+# here, with the unit: systemctl kill reaches an inactive unit's processes.
 %systemd_preun xymonlaunch.service
+if [ $1 -eq 0 ] && [ -d /run/systemd/system ]; then
+    systemctl kill xymonlaunch.service >/dev/null 2>&1 || :
+fi
+
+# A demotion: the server tree went in this transaction, and this package
+# stays with the unit. Bring the client role up if the unit is enabled; a
+# disabled one stays as the admin left it. A transaction file trigger, not
+# the server's %%postun: it runs once the transaction is over, and only if
+# this package is still installed, so removing both packages starts nothing
+# between the server's stop and this package's own. Keyed on the server's
+# launcher, not on server.conf: a trigger path must start with / when the
+# spec is first parsed, before systemd-rpm-macros defines %%{_unitdir}.
+%transfiletriggerpostun client -- %{xymonhome}/server/bin/xymonlaunch
+if [ ! -e %{serverconf} ] && [ -d /run/systemd/system ] &&
+   systemctl is-enabled --quiet xymonlaunch.service 2>/dev/null; then
+    systemctl daemon-reload >/dev/null 2>&1 || :
+    systemctl start xymonlaunch.service >/dev/null 2>&1 || :
+fi
 
 %postun client
 %systemd_postun_with_restart xymonlaunch.service
