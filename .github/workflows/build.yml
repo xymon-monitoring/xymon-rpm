@@ -396,13 +396,18 @@ jobs:
   # N-1 -> N check: whatever the next layout change is, the push after
   # it exercises the migration automatically.
   upgrade:
-    name: upgrade-${{ matrix.name }}
+    name: upgrade-${{ matrix.name }}-from-${{ matrix.from }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: rpm
     strategy:
       fail-fast: false
       matrix:
+        # From the snapshot channel, the line main builds, and from the stable
+        # one, the step every user takes at a release: only the stable one can
+        # still hold files a later build dropped (xymon-rpm#150).
+        from: [snapshot, stable]
+        name: [el10, fc44]
         include:
           - name: el10
             image: almalinux:10
@@ -418,10 +423,10 @@ jobs:
           name: ${{ matrix.artifact }}
           path: out
 
-      - name: Upgrade from the published build
+      - name: Upgrade from the published ${{ matrix.from }} build
         run: |
           set -eux
-          docker run --rm -v "$PWD:/work:ro" ${{ matrix.image }} sh -c '
+          docker run --rm -e UPGRADE_FROM=${{ matrix.from }} -v "$PWD:/work:ro" ${{ matrix.image }} sh -c '
             ver=$(rpm -E %rhel)
             case "$ver" in [0-9]*) dnf -y install \
               "https://dl.fedoraproject.org/pub/epel/epel-release-latest-${ver}.noarch.rpm" \

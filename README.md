@@ -197,8 +197,9 @@ outranks every preview of it.
 A preview reaches the channels through the nightly **previews** workflow
 (01:47 UTC, often started hours later by GitHub). It takes the newest
 published preview of each unreleased milestone not in the channel yet, and
-builds it like `main`: every target, signed, with the same tests except
-`upgrade.sh`, whose fixture is the snapshot channel. A preview superseded the
+builds it like `main`: every target, signed, with the same tests, except
+`upgrade.sh` from the snapshot channel, which a preview would read as a
+downgrade. A preview superseded the
 same day is skipped; a failed build is tried again the next night.
 
 ### Trying a snapshot without a host
