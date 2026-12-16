@@ -335,6 +335,10 @@ Summary:        Headers and static libraries for building Xymon modules
 # only by lib/rrd_api_compat.h, so that one is weak: a module that does
 # not touch the RRD API does not need it.
 Requires:       pcre2-devel
+# From 4.3.32 the archives call OpenSSL (lib/xymontls.c, lib/sendmsg.c), so
+# a program linking them needs it too; the .pc lists -lssl -lcrypto, which a
+# 4.3.31 build does not need and links harmlessly.
+Requires:       openssl-devel
 Recommends:     rrdtool-devel
 # Convention puts static archives in a -static subpackage, so that the
 # packages which linked them can be found and rebuilt when the library
@@ -605,10 +609,12 @@ install -pm 0644 lib/*.h     %{buildroot}%{_includedir}/xymon/lib/
 install -pm 0644 lib/*.a     %{buildroot}%{_libdir}/xymon/
 
 # xymon.pc: ship a pkg-config file with -devel, written by hand. The one
-# install-devel generates (xymon#410) is close but not the same: its prefix is
-# Xymon's home, unused since includedir and libdir are absolute, and its
-# Libs.private has no -lz, which nothing in lib/ needs. Shipping it instead
-# would drop -lz here.
+# install-devel generates (xymon#410) has Xymon's home as its prefix, unused
+# since includedir and libdir are absolute. The archives are static, so the
+# libraries they call go in Libs, not Libs.private: a module links with a
+# plain `pkg-config --libs xymon`. They are PCRE2 and OpenSSL, the only
+# external symbols the archives leave undefined; zlib, RRD and tirpc are
+# needed by Xymon's programs, not by these archives.
 mkdir -p %{buildroot}%{_libdir}/pkgconfig
 cat > %{buildroot}%{_libdir}/pkgconfig/xymon.pc <<'PC'
 prefix=%{_prefix}
@@ -619,8 +625,7 @@ Name: xymon
 Description: Xymon monitoring system libraries and headers
 Version: %{version}
 Cflags: -I${includedir}/include
-Libs: -L${libdir} -lxymon -lxymoncomm -lxymontime
-Libs.private: -lpcre2-8 -lssl -lcrypto -lz -ltirpc -lrrd
+Libs: -L${libdir} -lxymon -lxymoncomm -lxymontime -lpcre2-8 -lssl -lcrypto
 PC
 
 # Diagnostic tools. The build makes them in its `all` target, but only the
