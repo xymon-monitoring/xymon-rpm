@@ -63,13 +63,10 @@ running, or a server running with no client: coordination is the admin's.
   role; removing it stops the server, then starts the client role if the
   unit is enabled. An upgrade changes no role.
 
-From 20 Aug 2026 (`1141ee2`) `xymon` was self-contained: it shipped the
-client tree, its config and the unit, and conflicted with `xymon-client`,
-which shipped the same files again, so every client file had two owners.
-The current layout keeps its single unit and returns to the dependency.
-Servers from that layout are refused an in-place upgrade; the admin removes
-and reinstalls ([admin-guide.md](admin-guide.md) *Upgrading from the
-previous layout*).
+Servers from the previous, self-contained layout (the server shipping the
+client tree and conflicting with `xymon-client`) are reinstalled, not
+upgraded: [admin-guide.md](admin-guide.md) *Upgrading from the previous
+layout*.
 
 ## Side by side
 

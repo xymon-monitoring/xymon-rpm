@@ -62,9 +62,10 @@ At start, a client waits for its server (`XYMSRV`) to answer a ping, at most
 `XYMONCLIENT_WAIT` seconds (default 90, 0 for none; in
 `/etc/sysconfig/xymon-client`). No wait on a server or with `XYMSRV="0.0.0.0"`.
 
-`systemctl reload` reaches `xymonlaunch` but not the daemons it started: use
-`restart` until [xymon#172](https://github.com/xymon-monitoring/xymon/pull/172)
-is merged.
+`systemctl reload` sends `SIGHUP` to `xymonlaunch`. On 4.3.31 it stops there:
+use `restart`. From 4.3.32,
+[xymon#172](https://github.com/xymon-monitoring/xymon/pull/172) passes it on to
+the tasks `tasks.cfg` marks `SENDHUP`.
 
 ## Client tasks
 
