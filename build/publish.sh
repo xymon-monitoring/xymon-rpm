@@ -199,6 +199,12 @@ if [ -d "$repodir/xymon" ]; then
 		| sed -nE 's/.*-([0-9]+\.[0-9]+\.[0-9]+)-[1-9][0-9]*\..*/\1/p' | sort -u)
 fi
 
+# The milestones closed upstream without a release, which the workflow
+# looks up: their previews go as a released milestone's do, and none of
+# them is the next release. Nothing would outrank them in a channel, but
+# no more will come, and a tester would be left on a line that ended.
+abandoned=${XYMON_ABANDONED_MILESTONES:-}
+
 # xymon-client-4.3.32-0.preview1.202610311000pab12cd3.el10.x86_64.rpm ->
 # milestone, preview number, packaging half, tab-separated.
 previewid() {
@@ -225,6 +231,11 @@ if [ -d "$repodir/xymon-preview" ]; then
 				echo "  - ${dir#"$repodir"/}: dropped ${f##*/} (its milestone is released)"
 				continue
 			fi
+			if printf '%s\n' "$abandoned" | grep -qxF "$(printf '%s\n' "$id" | cut -f1)"; then
+				rm -f "$f"
+				echo "  - ${dir#"$repodir"/}: dropped ${f##*/} (its milestone was closed without a release)"
+				continue
+			fi
 			printf '%s\n' "$kept" | grep -qxF "$id" && continue
 			rm -f "$f"
 			echo "  - ${dir#"$repodir"/}: dropped ${f##*/} (past the newest $pkeep previews of its milestone, or superseded packaging)"
@@ -244,7 +255,7 @@ if [ -d "$repodir/xymon-preview" ]; then
 	next=$(find "$repodir/xymon-preview" -name '*.rpm' -printf '%f\n' \
 		| sed -nE 's/.*-([0-9]+\.[0-9]+\.[0-9]+)-0\.preview[0-9]+\..*/\1/p' | sort -uV \
 		| while read -r m; do
-			printf '%s\n' "$released" | grep -qxF "$m" || { echo "$m"; break; }
+			printf '%s\n' "$released" "$abandoned" | grep -qxF "$m" || { echo "$m"; break; }
 		done)
 	rm -rf "${repodir:?}/xymon-preview-next"
 	# Every releasever/arch of the preview channel, empty when there is no

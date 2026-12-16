@@ -240,6 +240,13 @@ check "while the unreleased 0.0.2's stayed" \
 	"find $repo/xymon-preview -name '$n2' | grep -q ."
 check "the drop says why" \
 	"grep -q 'its milestone is released' $work/next2.log"
+XYMON_ABANDONED_MILESTONES=0.0.2 ./build/publish.sh "$art/.." "$repo" > "$work/next3.log" 2>&1
+check "a milestone closed without a release loses its previews" \
+	"test -z \"\$(find $repo/xymon-preview -name '$n2')\""
+check "and is not the next release" \
+	"test -z \"\$(find $repo/xymon-preview-next -name '$n2')\""
+check "and the drop says why" \
+	"grep -q 'closed without a release' $work/next3.log"
 rm -f "$art/$n1" "$art/$n2" "$art/$rel"
 
 echo "== reset republishes from this run alone =="

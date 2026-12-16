@@ -12,6 +12,10 @@ name: previews
 # channel holds a package of it. Nothing else starts that build: xymon's
 # release flow does not reach this repository.
 #
+# A milestone closed without its rel- tag gets nothing: the publish step
+# drops its previews, and dispatching them again would only rebuild what
+# the next publish drops.
+#
 # A build that fails is dispatched again the next day: the archive is the
 # only record of what was built, and it holds successes alone.
 
@@ -36,6 +40,7 @@ jobs:
           set -euo pipefail
           released=$(git ls-remote --tags --refs https://github.com/xymon-monitoring/xymon 'refs/tags/rel-*' \
                        | sed 's|.*refs/tags/rel-||')
+          closed=$(gh api 'repos/xymon-monitoring/xymon/milestones?state=closed&per_page=100' -q '.[].title')
           tree=$(gh api 'repos/xymon-monitoring/xymon-rpm-archive/git/trees/main?recursive=1' -q '.tree[].path')
           published=$(printf '%s\n' "$tree" | grep '^xymon-preview/' || true)
           stable=$(printf '%s\n' "$tree" | grep '^xymon/' || true)
@@ -51,6 +56,8 @@ jobs:
                     gh workflow run build.yml -R "$REPO" --ref main -f xymon_ref="rel-$m"
                     echo "$m: released, not in the stable channel yet: rel-$m dispatched" | tee -a "$GITHUB_STEP_SUMMARY"
                   fi
+                elif printf '%s\n' "$closed" | grep -qxF "$m"; then
+                  echo "$m: milestone closed without a release, no preview built"
                 elif printf '%s\n' "$published" | grep -q "/xymon-$m-0\.preview$n\."; then
                   echo "$m: preview$n already published"
                 else

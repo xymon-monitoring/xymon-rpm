@@ -745,6 +745,18 @@ jobs:
           XYMON_SNAPSHOT_RESET: ${{ github.event.inputs.snapshot_reset }}
         run: |
           set -eu
+          # The milestones closed in xymon with no rel- tag, whose previews
+          # publish.sh drops. Unreadable milestones give an empty list, which
+          # drops nothing until the next publish; unreadable tags let a
+          # released milestone in, whose previews go with its release anyway.
+          closed=$(curl -fsS 'https://api.github.com/repos/xymon-monitoring/xymon/milestones?state=closed&per_page=100' \
+                     | sed -n 's/^ *"title": *"\([0-9][0-9.]*\)".*/\1/p')
+          tags=$(git ls-remote --tags --refs https://github.com/xymon-monitoring/xymon 'refs/tags/rel-*' \
+                   | sed 's|.*refs/tags/rel-||')
+          XYMON_ABANDONED_MILESTONES=$(for m in $closed; do
+              printf '%s\n' "$tags" | grep -qxF "$m" || echo "$m"
+            done)
+          export XYMON_ABANDONED_MILESTONES
           ./build/publish.sh artifacts published
           cp RPM-GPG-KEY-xymon published/RPM-GPG-KEY-xymon
           ./build/mkrepofile.sh remote > published/xymon.repo

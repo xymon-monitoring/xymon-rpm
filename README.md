@@ -262,7 +262,7 @@ mints a new NEVRA. So push documentation separately.
 | --- | --- |
 | `xymon` (stable) | everything, so hosts can pin and roll back |
 | `xymon-snapshot` | the newest 10 upstream commits per directory, each in its newest packaging rebuild |
-| `xymon-preview` | the newest 2 previews per unreleased milestone per directory, newest rebuild each; none once the release is stable |
+| `xymon-preview` | the newest 2 previews per unreleased milestone per directory, newest rebuild each; none once the release is stable, or once the milestone is closed without one |
 | `xymon-preview-next` | rebuilt from `xymon-preview` on every publish |
 
 Pruning removes whole builds, never single packages; the publish log names
