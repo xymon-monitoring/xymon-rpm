@@ -23,7 +23,11 @@ User=xymon
 EnvironmentFile=-/etc/sysconfig/xymonlaunch
 EnvironmentFile=-/etc/sysconfig/xymon-client
 ExecStart=/usr/lib/xymon/client/bin/xymonlaunch-run $XYMONLAUNCHOPTS
-# xymonlaunch propagates -HUP to its tasks as needed
+# This unit is used only for a 4.3.31 build, whose xymonlaunch takes -HUP
+# itself (rechecks tasks.cfg at once, reopens its log) but does not pass it
+# on to its tasks: restart them instead. From 4.3.32 (xymon#172) it passes -HUP
+# to the tasks marked SENDHUP, and those builds use upstream's generated
+# unit rather than this one.
 ExecReload=/bin/kill -HUP $MAINPID
 
 # The default cgroup kill is right for the client: its children are only
