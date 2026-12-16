@@ -15,7 +15,7 @@ built from the upstream tree with **no source patches**: the spec has no
 | --- | --- |
 | `xymon-client` | the client, its configuration (`/etc/xymon-client`) and the one service, `xymonlaunch.service`; install it on every host, the server included. It ships `xymond_client` too, so a client can evaluate thresholds locally (`--local`) |
 | `xymon` | the server: server tree, web pages, `/etc/xymon`. Requires `xymon-client` of the same build; no file is in both packages |
-| `xymon-devel` | headers, static libraries and `xymon.pc` for building modules; pulls in `pcre2-devel` |
+| `xymon-devel` | headers, static libraries and `xymon.pc` for building modules; pulls in `pcre2-devel` and `openssl-devel`, which the libraries need to link |
 | `xymon-tools` | optional server diagnostics (xymonstackio, xymonlocator, xymonavailability, xymonloadhosts, xymonnetprobe, `xymontools(1)`); requires `xymon` of the same build |
 
 The last two collect what Xymon's own `make install` leaves out. Why the
@@ -297,7 +297,7 @@ three. Publishing waits on all of them and on the `lint` job.
 | --- | --- |
 | `vercmp.sh` | the version ordering above, snapshots and previews included |
 | `packages.sh` | the server is the client plus the server, no file in both; one unit, from the client; each role's drop-in; enablement policy; no wait for the network; the refusal of the previous layout |
-| `install.sh` | client alone, promotion, the web URLs (static content, a 404, the secure CGI answering 401), demotion |
+| `install.sh` | client alone, promotion, the web URLs (static content, a 404, the secure CGI answering 401), a module linked with `xymon.pc`, demotion, including of a server installed with `dnf install xymon` |
 | `publish.sh` | publishing into a temporary tree with a throwaway key: channels, immutable NEVRAs, both retentions, `xymon-preview-next`, reset |
 | `systemd.sh` | under a real init: a fresh client stays down, waits for its server, promotion and demotion switch the running role, reinstall, teardown, httpd reload |
 | `upgrade.sh` | from the published build: admin state survives the upgrade; from the previous layout, the refusal changes nothing and remove-and-reinstall works |
