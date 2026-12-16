@@ -86,9 +86,9 @@ relrpm=${relrpm:-xymon-release-1-1.noarch.rpm}
 	structure may still change without notice. Do not point production
 	machines at it yet.</p>
 
-	<p><strong>Servers installed before this layout</strong> (up to the 4.3.32
-	snapshots of December 2026, where <code>xymon</code> shipped the client
-	itself) cannot be upgraded in place: <code>dnf upgrade</code> refuses and
+	<p><strong>Servers installed before this layout</strong> (the stable 4.3.31
+	packages, and snapshots and previews built before 16 December 2026, where
+	<code>xymon</code> shipped the client itself) cannot be upgraded in place: <code>dnf upgrade</code> refuses and
 	changes nothing. Keep your configuration, then
 	<code>dnf remove xymon &amp;&amp; dnf install xymon</code>; see
 	<a href="https://github.com/xymon-monitoring/xymon-rpm/blob/main/docs/admin-guide.md#upgrading-from-the-previous-layout">the
