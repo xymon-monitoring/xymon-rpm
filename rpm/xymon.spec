@@ -263,8 +263,10 @@ Obsoletes:      xymon-client < 4.3.31-1
 Obsoletes:      xymon-client-local < %{version}-%{release}
 Provides:       xymon-client-local = %{version}-%{release}
 # The embedded client's collectors shell out to these, same as the
-# standalone client's (see the client package's net-tools comment).
+# standalone client's (see the client package's net-tools and procps-ng
+# comments).
 Requires:       net-tools
+Requires:       procps-ng
 # This package ships /etc/logrotate.d/xymon; nothing rotates it otherwise.
 Recommends:     logrotate
 # Owns the apache group that rep and snap are chgrp'd to, and the
@@ -301,6 +303,10 @@ Requires(pre):  shadow-utils
 # ip/ss fallback; without them the ifstat/ports/route sections silently
 # arrive empty.
 Requires:       net-tools
+# The same for uptime, free, ps, top and vmstat: a minimal image has none
+# of them, and the cpu, memory and procs columns then never appear, with
+# no error anywhere.
+Requires:       procps-ng
 # The client ships /etc/logrotate.d/xymon; nothing rotates it otherwise.
 Recommends:     logrotate
 # semanage, for labeling client/bin in %%posttrans; weak for the server's
