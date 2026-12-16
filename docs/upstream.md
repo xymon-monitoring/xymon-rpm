@@ -68,8 +68,8 @@ kill per role; no suite checks that stopping the client kills its children.
 The upstream pull requests this packaging waits on, build and install
 compensations and runtime shortfalls, are tracked with their state in one
 issue, [xymon-rpm#109](https://github.com/xymon-monitoring/xymon-rpm/issues/109),
-and nowhere else; README *Known gaps* says what each shortfall means on a
-host. `tests/docs.sh` and `tests/compensations.sh` find the issue through this
+and nowhere else; README *Differences in 4.3.31* says what still differs on a
+host until stable builds 4.3.32. `tests/docs.sh` and `tests/compensations.sh` find the issue through this
 link, the one place its number is written.
 
 A merged pull request's row stays, marked `merged`, until the change that

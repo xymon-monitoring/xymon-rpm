@@ -3,8 +3,8 @@
 Open work that the live trackers do not cover. Upstream fixes that let the
 spec drop a workaround are tracked in
 [xymon-rpm#109](https://github.com/xymon-monitoring/xymon-rpm/issues/109)
-(checked nightly by `docs.sh`); what the runtime gaps mean on a host is in
-README *Known gaps*. Move anything actionable to a GitHub issue.
+(checked nightly by `docs.sh`); how 4.3.31 differs on a host is in README
+*Differences in 4.3.31*. Move anything actionable to a GitHub issue.
 
 ## Decisions
 
