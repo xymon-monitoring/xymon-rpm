@@ -190,9 +190,9 @@ check "the unit is still active in the server role after the reinstall" \
 check "the unit is still enabled after the reinstall" \
 	"systemctl is-enabled --quiet $unit"
 
-echo "== demotion of a running server: dnf remove xymon =="
+echo "== demotion of a running server: dnf remove --noautoremove xymon =="
 server_pid=$(systemctl show -p MainPID --value "$unit")
-dnf -y remove xymon >/dev/null
+dnf -y remove --noautoremove xymon >/dev/null
 sleep 3
 
 check "the demotion stopped the old server process" \
@@ -207,7 +207,7 @@ check "the client's kill semantics are back" \
 echo "== a deliberately disabled unit stays down across a demotion =="
 dnf -y install "$server" >/dev/null
 systemctl disable --now "$unit" >/dev/null 2>&1 || :
-dnf -y remove xymon >/dev/null
+dnf -y remove --noautoremove xymon >/dev/null
 check "the demotion did not re-enable the disabled unit" \
 	"! systemctl is-enabled --quiet $unit"
 check "the demotion did not start the disabled unit" \
@@ -262,7 +262,7 @@ check "httpd is still up -- reloaded, not restarted into failure" \
 # And the reverse: the %postun reload is what makes httpd forget the
 # Alias. Without it /xymon keeps answering, from the config httpd read at
 # install, pointing at trees that are gone.
-dnf -y remove xymon >/dev/null
+dnf -y remove --noautoremove xymon >/dev/null
 gone=$(code)
 check "removing the server reloaded httpd, so /xymon is unserved again (got $gone)" \
 	"test '$gone' = 404"
