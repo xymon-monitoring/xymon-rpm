@@ -75,14 +75,13 @@ to a GitHub issue.
       before a submission, a release build (`rel-X`) can write one from the
       titles of the pull requests merged since the previous release, which
       CONTRIBUTING already asks to read as a line each.
-  - `Conflicts: xymon-client` between subpackages is what a review pushes back
-    on hardest, and it is
-    [deployment-strategies.md](deployment-strategies.md) rather than an
-    oversight. Changing it changes the product, not the packaging. **This is
-    the decision.**
-  - `%pretrans` in lua is the layout migration. It goes once no supported
-    upgrade starts from the old layout; 4.3.31-1, the first release, still
-    carries it.
+  - The server requires the client of the same build, and each file has one
+    owner ([deployment-strategies.md](deployment-strategies.md)). The earlier
+    `Conflicts: xymon-client` between subpackages, which a review pushes back
+    on hardest, is gone.
+  - `%pretrans` in lua refuses an in-place upgrade from the self-contained
+    server layout, then runs the layout migrations. Each goes once no
+    supported upgrade starts from the layout it handles.
 - **The eventual move upstream.** [upstream.md](upstream.md) intends to move
   the spec and workflow into `xymon-monitoring/xymon` once stable, leaving this
   repo as the publish target. Part of that is deciding the fate of upstream's
@@ -117,19 +116,17 @@ to a GitHub issue.
   one example. Its author closed it to re-file here, and it landed as
   [xymon-rpm#66](https://github.com/xymon-monitoring/xymon-rpm/pull/66).
 
-  `%files` globs `/etc/xymon-client`, as the server half always has, so
+  `%files client` globs `/etc/xymon-client`, as the server's does `/etc/xymon`, so
   whatever upstream's `client/etc` holds is packaged. A list would not do:
   `check-files` lists `-type f -o -type l`, so an unpackaged *directory* is
   never reported, and the package would ship without xymon#411's directories
   with the build still green. Once the stable channel builds 4.3.32, the
   `install -d` goes and the glob keeps packaging whatever upstream makes.
 
-  The one exception is `clientlaunch.d`, which `%files` excludes from the
-  server package. A server reads its task list from `tasks.cfg` and never
-  opens `clientlaunch.cfg`, so a drop-in beside the server's copy would be
-  silently unused; extra server tasks belong in `tasks.d`. The `%exclude` is
-  permanent: which of two packages owns a path is not something upstream's
-  build can express, so nothing upstream retires it.
+  Both drop-in directories belong to `xymon-client`, so a server has them
+  too. A server reads its task list from `tasks.cfg` and never opens
+  `clientlaunch.cfg`, so on a server a drop-in in `clientlaunch.d` is unused;
+  extra server tasks belong in `tasks.d`.
 
 ## Packaging work (no upstream PR)
 
@@ -189,9 +186,7 @@ to a GitHub issue.
   script in the package would put a file on every host where it means
   nothing, and an example nothing runs is an example that rots.
 
-- **Tests the last changes lack.** The old-layout upgrade through
-  `Obsoletes` ([xymon-rpm#119](https://github.com/xymon-monitoring/xymon-rpm/pull/119))
-  was checked by hand only. `tests/upgrade.sh:59` upgrades from the snapshot
+- **Tests the last changes lack.** `tests/upgrade.sh` upgrades from the snapshot
   channel even on a release build, so a `4.3.31-2` re-release would be
   tested against a newer 4.3.32 snapshot. Two upstream commits in the same
   minute still order by sha (`.github/workflows/build.yml:247-251`).

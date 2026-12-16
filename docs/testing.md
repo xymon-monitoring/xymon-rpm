@@ -42,7 +42,7 @@ link to this repository's own issue of that number.
 ## Two that earn their place
 
 - **`upgrade.sh`** is the only suite starting from a non-empty root, so the
-  only one that exercises `%pretrans` (the layout migration). It runs twice:
+  only one that exercises `%pretrans`: the layout migrations, or, from a build with the previous layout, the refusal. It runs twice:
   from the snapshot channel, and from the stable one (`UPGRADE_FROM=stable`),
   the step every user takes at a release and the only one that can still hold
   files a later build dropped. From the snapshot channel a preview build skips

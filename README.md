@@ -13,14 +13,15 @@ built from the upstream tree with **no source patches** — the spec has zero
 
 | Package | Contents |
 | --- | --- |
-| `xymon` | the server, including the client component it runs on itself |
-| `xymon-client` | the same client packaged alone, for every non-server host; ships `xymond_client` too, so a client can analyse thresholds locally (`--local`) |
+| `xymon` | the server; requires `xymon-client`, which it runs on itself |
+| `xymon-client` | the client, on every host, the server included; ships `xymond_client` too, so a client can analyse thresholds locally (`--local`) |
 | `xymon-devel` | headers, static libraries, and a pkg-config file (`xymon.pc`) for building modules; pulls in `pcre2-devel` |
-| `xymon-tools` | server diagnostics, installed with `xymon`: xymonstackio, xymonlocator, xymonavailability, xymonloadhosts, xymonnetprobe, and their manual page `xymontools(1)` |
+| `xymon-tools` | optional server diagnostics, requiring `xymon` of the same build: xymonstackio, xymonlocator, xymonavailability, xymonloadhosts, xymonnetprobe, and their manual page `xymontools(1)` |
 
-`xymon` and `xymon-client` **conflict**: a host is a server or a client,
-never both. See [docs/deployment-strategies.md](docs/deployment-strategies.md)
-for why, and how Debian, Terabithia and FreeBSD packaged the same split.
+A server is a client with the server added: `xymon` requires `xymon-client`
+of the same build, and each file belongs to one of the two. See
+[docs/deployment-strategies.md](docs/deployment-strategies.md) for why, and
+how Debian, Terabithia and FreeBSD packaged the same split.
 
 `xymon-devel` and `xymon-tools` exist because Xymon's own build discards
 both: `make install` ships no headers or libraries, and the tools it builds
@@ -68,21 +69,24 @@ dnf install httpd && systemctl enable --now httpd
 Every host runs the same unit, `xymonlaunch.service`, which picks the server
 or client role by which package is installed. A client-only host sets the
 server address (`XYMSRV`) in `/etc/xymon-client/xymonclient.cfg`, then runs
-`systemctl enable --now xymonlaunch`. Installing the server on a client host
-fails on the package conflict, by design. Changing a host's role is one
-transaction:
+`systemctl enable --now xymonlaunch`. Changing a host's role is installing or
+removing the server; a running service switches role by itself:
 
 ```sh
-dnf swap xymon-client xymon     # promote a client to the server
-dnf swap xymon xymon-client     # demote a server to a client
-systemctl restart xymonlaunch   # the swap stops the old role but starts
-                                # nothing; this brings the new one up
+dnf install xymon     # promote a client to the server
+dnf remove xymon      # demote a server to a client
 ```
 
-Demoting also needs `XYMSRV` set afterwards. A server installed before the
-packages conflicted upgrades with a plain `dnf upgrade`: the server package
-obsoletes that layout's `xymon-client`. Both, where every file lives, and
-everyday admin tasks are in [docs/admin-guide.md](docs/admin-guide.md).
+Demoting also needs `XYMSRV` set afterwards. `dnf remove xymon-client` on a
+server removes the server too, which requires it. Where every file lives, and
+everyday admin tasks, are in [docs/admin-guide.md](docs/admin-guide.md).
+
+**No in-place upgrade from the previous layout.** Up to the 4.3.32
+snapshots of December 2026, `xymon` shipped the client tree itself and
+conflicted with `xymon-client`. The new packages refuse to upgrade such a
+server in place, and say so; nothing is changed. Back up `/etc/xymon` and
+`/etc/xymon-client`, run `dnf remove xymon && dnf install xymon`, and put
+your configuration back. A client-only host upgrades as usual.
 
 ### Snapshots, on EL 8, 9 and 10
 
@@ -407,8 +411,8 @@ built rpms:
 | | |
 | --- | --- |
 | `vercmp.sh` | the version ordering above, snapshots and previews included |
-| `packages.sh` | the `Conflicts`, one byte-identical unit name in both packages, each role owning only its drop-in, no config under `/usr`, the client tree identical in both |
-| `install.sh` | installs the client alone, proves `dnf install xymon` fails on the conflict, promotes and demotes, then serves the URLs — static content through its symlinks, a 404 for a missing file, the secure CGI answering 401 |
+| `packages.sh` | the server requiring the client of its build, no file in both packages, the unit only in the client, each role owning only its drop-in and the server's kill winning when both are installed, no host waiting for the network, no config under `/usr`, the three packages of a server upgrade carrying the refusal of the previous layout |
+| `install.sh` | installs the client alone, promotes it with `dnf install xymon`, serves the URLs — static content through its symlinks, a 404 for a missing file, the secure CGI answering 401 — then demotes it with `dnf remove xymon` |
 | `publish.sh` | publishes into a temporary tree with a throwaway key: the stable channel usable before its first release, snapshots and previews each in their channel, a NEVRA never overwritten, both retentions dropping whole builds, `xymon-preview-next` holding the lowest unreleased milestone and moving on after a release, a reset sparing stable |
 
 Three more run on one EL and one Fedora target. Publishing waits on all of
@@ -416,8 +420,8 @@ them, and on the `lint` job:
 
 | | |
 | --- | --- |
-| `systemd.sh` | under a real init (the only place scriptlets test, since without PID 1 every `systemctl` is swallowed by `\|\| :`) — enablement, both swap directions, drop-ins and teardown |
-| `upgrade.sh` | installs the published build, seeds admin state, upgrades to this one and proves nothing was lost — the only suite starting from a non-empty root, so the only one exercising `%pretrans` |
+| `systemd.sh` | under a real init (the only place scriptlets test, since without PID 1 every `systemctl` is swallowed by `\|\| :`) — enablement, promotion and demotion switching the running role, a reinstall that leaves the service running, drop-ins and teardown |
+| `upgrade.sh` | installs the published build. On the current layout it seeds admin state, upgrades to this build and proves nothing was lost — the only suite starting from a non-empty root, so the only one exercising `%pretrans`. On the previous layout it proves the upgrade is refused with nothing changed, and that removing and reinstalling works |
 | `monitoring.sh` | starts a server, lets its own client report, and asserts the data is analysed into `cpu`, `disk`, `memory` and `procs` — with the board checked *before* any client runs, so a query that always returns something cannot pass |
 
 The last one earned its place immediately. A fresh install shipped `hosts.cfg`

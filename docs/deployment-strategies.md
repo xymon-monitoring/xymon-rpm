@@ -49,53 +49,61 @@ paths, co-installable, separate rc scripts. Nothing prevents both from
 running, or a server from running with no client; coordination is the
 admin's job.
 
-## This packaging: self-contained server, one build, explicit conflict
+## This packaging: Debian's split, one unit
 
-Terabithia's architecture at Debian's build cost, with the sharp edges
-filed off:
+Debian's package relationship, without its runtime cost:
 
-- **One `--server` build.** Its client tree is complete, so both
-  packages ship from it and their shared files are byte-identical.
-- **`xymon` is the whole build output** (server plus embedded client)
-  and needs nothing. **`xymon-client` is that same client tree packaged
-  alone** for non-server hosts.
-- **`Conflicts: xymon-client`** puts the exclusion in metadata:
-  `dnf install xymon` on a client host fails with a clear message.
-- **One unit name everywhere.** Both packages ship `xymonlaunch.service`.
-  Its `ExecStart` runs `xymonlaunch-run`, which picks the tree by which
-  role's drop-in is present and execs `xymoncmd xymonlaunch --no-daemon`
-  in the foreground, giving `Type=simple` a process to supervise. What
-  differs between roles rides in a drop-in shipped only by that role's
-  package: the server protects xymond's children on stop
-  (`KillMode=process`, `SendSIGKILL=no`), the client waits for
-  `network-online.target` at boot. Double-reporting is unrepresentable,
-  so no guard exists.
-- **Role changes are one transaction.** Scriptlets detect a swap by the
-  other role's drop-in already being on disk (installs precede erases).
-  The departing package stops the service *while its own drop-in still
-  applies*, which lets a server's xymond finish its checkpoints. It
-  leaves enablement alone, so the host still starts at boot. A
-  `systemctl restart` brings the new role up.
+- **One `--server` build.** Both packages ship from it.
+- **`xymon-client` is the client, on every host**: the client tree, its
+  configuration, and the one unit. **`xymon` adds the server** and
+  `Requires: xymon-client` of the same build. Each file has one owner. The
+  server tree keeps upstream's own copies of the few programs both trees
+  install (`xymonlaunch`, `xymoncmd`, `xymon`, …), so nothing in it is a
+  link into the client, and they keep the server's compiled-in home.
+  `xymond_client` is the exception: one copy in `client/bin`, linked
+  from `server/bin`.
+- **One unit name everywhere.** `xymon-client` ships `xymonlaunch.service`.
+  Its `ExecStart` runs `xymonlaunch-run`, which picks the server tree when
+  the server's drop-in is present and execs `xymoncmd xymonlaunch
+  --no-daemon` in the foreground, giving `Type=simple` a process to
+  supervise. Each package ships its role's drop-in. A server has both, read
+  in name order: `client.conf` (the client's control-group kill), then
+  `server.conf`, which sets the server's kill back (`KillMode=process`,
+  `SendSIGKILL=no`) so xymond's children finish their checkpoints on stop.
+  Double-reporting is unrepresentable, so no guard exists, the cost that
+  made Debian's split expensive. No host waits for
+  `network-online.target`: a wait in `client.conf` would reach every server,
+  and a later drop-in cannot remove a dependency. Instead the client role
+  waits in `xymonlaunch-run` until its Xymon server answers a ping (at most
+  `XYMONCLIENT_WAIT` seconds, 90 by default), so its first report after boot
+  is not lost; a server's own client reports over `127.0.0.1`.
+- **Role changes are `dnf install xymon` and `dnf remove xymon`.** The
+  scriptlets act on what rpm is doing (install, upgrade, erase), not on
+  which drop-ins exist: those are on every server now. Installing the
+  server applies its enable preset and restarts a running client into the
+  server role. Removing it stops the server while `server.conf` still
+  applies, then starts the client role if the unit is enabled. Upgrades
+  restart once and change no role.
 
-Two costs, accepted deliberately: the client tree exists in two packages
-*in the repository* (never twice on a host: they conflict), and a role
-change is an explicit `dnf swap` rather than automatic. An unversioned
-`Obsoletes: xymon-client` would be automatic but would convert every
-client host into a server at its next update. The spec's versioned one,
-`xymon-client < 4.3.31-1`, only folds the old layout's server pair into
-`xymon` (`rpm/xymon.spec:239-246`).
+Until 20 Aug 2026 `xymon` required `xymon-client` with two units and a
+`Conflicts=` guard; it was then made self-contained, shipping the client
+tree itself and conflicting with `xymon-client` (`1141ee2`). This layout
+keeps that change's single unit and returns to the dependency, so every
+file has one owner. Servers from the self-contained layout are not
+upgraded in place: the packages refuse, and the admin removes and
+reinstalls (README *Installing*).
 
 ## Side by side
 
 | | Debian | Terabithia | FreeBSD | here |
 | --- | --- | --- | --- | --- |
 | Builds | 1 | 2 | 2 | 1 |
-| Server self-contained | no | yes | no (ships no client) | yes |
-| Server ↔ client relation | `Depends` | implicit conflict | none | explicit `Conflicts:` |
-| Server on a client host | layers on top | fails, ugly errors | coexists silently | fails, clear message |
+| Server self-contained | no | yes | no (ships no client) | no |
+| Server ↔ client relation | `Depends` | implicit conflict | none | `Requires:` same build |
+| Server on a client host | layers on top | fails, ugly errors | coexists silently | layers on top |
 | Units | 2 + guard | 1 | 2 rc scripts | 1, no guard |
 | Double-reporting | guarded | unrepresentable | possible | unrepresentable |
-| Role change | maintainer scripts | scriptlet hacks | manual | defined `dnf swap` |
+| Role change | maintainer scripts | scriptlet hacks | manual | `dnf install`/`remove xymon` |
 
 ## Where the files land
 
