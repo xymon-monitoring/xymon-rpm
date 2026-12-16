@@ -322,4 +322,18 @@ check "xymon-devel provides xymon-static" \
 check "and it is the one carrying the archives" \
 	"rpm -qlp $devel | grep -q '\.a$'"
 
+echo "== every build-id link points into its own package =="
+# xymon %excludes the binaries xymon-tools ships, yet rpm still gave it
+# their /usr/lib/.build-id links, dangling unless xymon-tools is
+# installed (xymon-rpm#150).
+for rpmfile in $(find "$rpmdir" -name '*.rpm' ! -name '*.src.rpm' ! -name '*-debug*'); do
+	check "$(rpm -qp --qf '%{name}' "$rpmfile") has no build-id link to a file it lacks" \
+		"rpm -qp --qf '[%{FILENAMES} %{FILELINKTOS}\n]' $rpmfile |
+		 awk '\$1 ~ /^\/usr\/lib\/.build-id\// && \$2 != \"\"' |
+		 while read -r l t; do
+			f=\$(realpath -m \"\$(dirname \"\$l\")/\$t\")
+			rpm -qlp $rpmfile | grep -qxF \"\$f\" || echo \"\$l -> \$f\"
+		 done | { ! grep .; }"
+done
+
 exit "$fail"
