@@ -10,8 +10,8 @@
 #
 # The two trackers are the tracking issue docs/upstream.md *Gaps sent back
 # upstream* links to (each upstream pull request and where it stands) and
-# README *Known gaps* (what a runtime shortfall means on a host). A citation
-# in neither is a workaround nobody will ever remove.
+# README *Differences in 4.3.31* (what differs on a host until stable builds
+# 4.3.32). A citation in neither is a workaround nobody will ever remove.
 #
 # A merged pull request's row stays, marked merged, until the change that
 # consumes it -- for a build feature, once the stable channel builds a
@@ -78,7 +78,7 @@ gh issue view "$issue" --repo "$packaging" --json body --jq .body > "$body" 2>/d
 	{ echo "NOT OK   cannot read xymon-rpm#$issue"; exit 1; }
 {
 	cat "$body"
-	sed -n '/^## Known gaps/,/^## Testing/p' README.md
+	sed -n '/^## Differences in 4.3.31/,/^## Testing/p' README.md
 } | grep -oE 'xymon-monitoring/xymon/(pull|issues)/[0-9]+' | grep -oE '[0-9]+$' | sort -u > "$tracked"
 
 echo "== every upstream reference the spec cites is tracked =="

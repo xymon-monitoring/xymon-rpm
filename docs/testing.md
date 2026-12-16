@@ -15,7 +15,7 @@ fail at the cheapest suite that can see it.
 | `systemd.sh` | a real PID 1 | `systemd-lifecycle` job |
 | `upgrade.sh` | the **published** build, then this one | `upgrade` job |
 | `monitoring.sh` | a running server and its own client | `monitoring` job |
-| `compensations.sh` | the specs, the tracking issue, README *Known gaps*, every document | `docs-drift.yml` |
+| `compensations.sh` | the specs, the tracking issue, README *Differences in 4.3.31*, every document | `docs-drift.yml` |
 | `docs.sh` | `upstream.md` and the tracking issue, against the source | `docs-drift.yml` |
 | `attribution.sh` | a commit message, or a pull request's title and body | `attribution.yml` |
 

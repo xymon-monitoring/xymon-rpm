@@ -264,11 +264,11 @@ each. A manual **build** run can override the snapshot count once
 (`snapshot_keep`) or republish the snapshot channel from itself alone
 (`snapshot_reset`).
 
-## Known gaps
+## Differences in 4.3.31
 
-What the stable channel's 4.3.31 build lacks; snapshots and previews (4.3.32)
-have both, and both go once stable builds 4.3.32. Upstream changes the spec
-relies on, such as
+The stable channel builds 4.3.31; snapshots and previews build 4.3.32, which
+behaves differently on two points. This section goes once stable builds
+4.3.32. Upstream changes the spec relies on, such as
 [xymon#163](https://github.com/xymon-monitoring/xymon/pull/163) for the
 distribution's hardening flags, are tracked in
 [xymon-rpm#109](https://github.com/xymon-monitoring/xymon-rpm/issues/109).
