@@ -359,6 +359,10 @@ package collects them from the build tree. Build against it with:
 
 %package tools
 Summary:        Diagnostic tools for the Xymon server
+# Its five programs live in server/bin and read the server's configuration
+# (xymonloadhosts parses hosts.cfg). Without the server they would create a
+# server/ directory on a client-only host and find nothing to inspect.
+Requires:       xymon = %{version}-%{release}
 
 %description tools
 Small standalone programs for inspecting Xymon's configuration parsing and
