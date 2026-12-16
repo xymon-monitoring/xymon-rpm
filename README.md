@@ -56,7 +56,7 @@ On EL 8, 9 and 10:
 dnf install epel-release
 curl -fsSLo /etc/yum.repos.d/xymon.repo \
   https://xymon-monitoring.github.io/xymon-rpm/xymon.repo
-dnf install xymon             # server
+dnf install xymon             # server; pulls in xymon-client, its own client
 dnf install xymon-client      # client only
 ```
 
@@ -65,7 +65,7 @@ On Fedora:
 ```sh
 curl -fsSLo /etc/yum.repos.d/xymon.repo \
   https://xymon-monitoring.github.io/xymon-rpm/xymon.repo
-dnf install xymon             # server
+dnf install xymon             # server; pulls in xymon-client, its own client
 dnf install xymon-client      # client only
 ```
 
@@ -79,7 +79,7 @@ dnf install epel-release      # server only, for fping
 curl -fsSLo /etc/yum.repos.d/xymon.repo \
   https://xymon-monitoring.github.io/xymon-rpm/xymon.repo
 dnf config-manager --set-enabled xymon-snapshot
-dnf install xymon             # server
+dnf install xymon             # server; pulls in xymon-client, its own client
 dnf install xymon-client      # client only
 ```
 
@@ -90,7 +90,7 @@ dnf install 'dnf5-command(config-manager)'  # absent on fedora-minimal
 curl -fsSLo /etc/yum.repos.d/xymon.repo \
   https://xymon-monitoring.github.io/xymon-rpm/xymon.repo
 dnf config-manager setopt xymon-snapshot.enabled=1
-dnf install xymon             # server
+dnf install xymon             # server; pulls in xymon-client, its own client
 dnf install xymon-client      # client only
 ```
 
