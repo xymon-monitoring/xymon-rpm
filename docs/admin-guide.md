@@ -204,7 +204,7 @@ Before this design, `xymon` required `xymon-client` and a separate
 | Host shows as a "ghost" | reported name differs from `hosts.cfg` |
 | Host green but no cpu/disk/memory | not matched in `hosts.cfg` — check for a duplicate address |
 | Client runs, no data arrives | `XYMSRV`; port 1984 reachable (firewalld service `bb` on the server); `xymonclient.log` |
-| Sections empty (ifstat, ports, route) | `net-tools` missing, or the collector failed: `xymonclient.log` |
+| Sections empty (ifstat, ports, route; uptime, free, ps) | `net-tools` or `procps-ng` missing, or the collector failed: `xymonclient.log` |
 | Web UI loads on the server but not from elsewhere | firewalld service `http` (or `https`) on the server |
 | Web pages 500 | `xymonpasswd` missing or not `apache`-owned; httpd error log |
 | Nothing running after a swap | `systemctl restart xymonlaunch` |

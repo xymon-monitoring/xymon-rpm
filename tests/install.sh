@@ -103,6 +103,11 @@ check "clientupdate --update declines, says why, and succeeds" \
 check "net-tools arrived with the client" \
 	"command -v netstat && command -v ifconfig"
 
+# The same for procps-ng: without uptime, free and ps the cpu, memory and
+# procs columns never appear. A minimal image has none of them.
+check "procps-ng arrived with the client" \
+	"command -v uptime && command -v free && command -v ps && command -v vmstat"
+
 # An upgrade must not reset the server address a user configured.
 check "the client configs are marked config" \
 	"rpm -qc xymon-client | grep -qx /etc/xymon-client/xymonclient.cfg"

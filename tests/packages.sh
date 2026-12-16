@@ -322,6 +322,20 @@ check "xymon-devel provides xymon-static" \
 check "and it is the one carrying the archives" \
 	"rpm -qlp $devel | grep -q '\.a$'"
 
+echo "== the collectors' commands come with the client =="
+# xymonclient-linux.sh runs uptime, free, ps, top and vmstat (procps-ng)
+# and ifconfig, netstat and route (net-tools). A minimal image has none of
+# them, and their sections then arrive empty: no cpu, memory or procs
+# column, and no error. Both packages ship the client tree, so both need
+# them.
+for role in server client; do
+	eval "rpmfile=\$$role"
+	for dep in net-tools procps-ng; do
+		check "the $role package requires $dep" \
+			"rpm -qp --requires $rpmfile | grep -qx '$dep'"
+	done
+done
+
 echo "== the server diagnostics come with the server =="
 # Without it, xymon-tools installs on a client-only host and gives it a
 # server/ directory holding five programs with nothing to inspect.
