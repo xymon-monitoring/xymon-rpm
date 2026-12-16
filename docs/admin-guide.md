@@ -40,7 +40,9 @@ What `xymon` adds on a server:
 /usr/bin/xymon  /usr/bin/xymoncmd  /usr/sbin/xymonlaunch   for use by hand
 ```
 
-Nothing is written under `/usr/lib`: symlinks lead to `/etc` and `/var`.
+The programs write nothing under `/usr/lib`: their configuration and state are
+reached through symlinks into `/etc` and `/var`. Only your own scripts go
+there, in `client/ext/`.
 4.3.31 keeps pidfiles in `/var/log/xymon` and sockets in `/var/lib/xymon/tmp`.
 
 **Your own files** go in the `*.d` drop-in directories: no package owns them,
@@ -51,7 +53,7 @@ rpm leaves the new one beside it as `.rpmnew`, to merge by hand.
 
 ```sh
 systemctl status xymonlaunch
-systemctl start|stop|restart xymonlaunch
+systemctl restart xymonlaunch          # or start, stop
 journalctl -u xymonlaunch -f
 ```
 
@@ -86,13 +88,12 @@ the tasks `tasks.cfg` marks `SENDHUP`.
 ## Server tasks
 
 - **Add a host.** Edit `/etc/xymon/hosts.cfg` (or a file in `hosts.d/`), then
-  restart. The name must match what the client reports. **Each address must
-  be unique**: Xymon keys hosts by address and ignores a second entry for the
-  same one. A host whose client data matches no entry still shows green from
+  restart. The name must match what the client reports: Xymon keys hosts by
+  name, and several may share an address. A host whose client data matches no entry still shows green from
   the network tests, but its cpu, disk and memory are never analysed.
 - **Web access.** The UI is `http://<server>/xymon/`. Only the Apache config
-  is installed, not Apache itself. firewalld's default zone does not allow
-  HTTP. For TLS, add `mod_ssl` and the `https` service yourself.
+  is installed, not Apache itself. If firewalld runs, its default zone does
+  not allow HTTP. For TLS, add `mod_ssl` and the `https` service yourself.
 
   ```sh
   dnf install httpd && systemctl enable --now httpd
@@ -158,7 +159,7 @@ Then copy back what you had changed from `/root/xymon` and
 | Symptom | Check |
 | --- | --- |
 | Host missing from the web UI | `hosts.cfg` entry; `MACHINEDOTS` matches; unit running |
-| Host green but no cpu, disk or memory | name differs from `hosts.cfg`, or a duplicate address |
+| Host green but no cpu, disk or memory | the name the client reports differs from the one in `hosts.cfg` |
 | Client runs, no data arrives | `XYMSRV`; port 1984 open on the server; `xymonclient.log` |
 | Web UI works on the server only | firewalld `http`/`https` service on the server |
 | Nothing running after a role change | unit disabled: `systemctl enable --now xymonlaunch` |

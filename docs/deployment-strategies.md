@@ -2,9 +2,9 @@
 
 Upstream's `./configure --server` build produces the server *together with*
 its client tree (`XYMONCLIENTHOME = $(XYMONTOPDIR)/client`), because the
-server monitors itself through it. The `--client` build differs only by
-`-DCLIENTONLY`, which strips server-only code; its client has nothing the
-server build's lacks. A fleet wants one server and many client-only hosts,
+server monitors itself through it. The `--client` build defines
+`CLIENTONLY` and builds and installs only the client; that client has
+nothing the server build's lacks. A fleet wants one server and many client-only hosts,
 so each packaging decides what a "client package" is.
 
 ## Debian: split one build, re-attach with a dependency
@@ -122,11 +122,13 @@ The static three and `rep`/`snap` are each symlinked back into
 including in a `xymonserver.cfg` kept from an older install. httpd needs no
 extra config: the generated one sets `FollowSymLinks`. The `help` link is
 load-bearing up to 4.3.31, whose pages derive the help directory from
-`XYMONNOTESDIR`. From 4.3.32 upstream does both moves itself:
-`INSTALLSTATICWWWDIR` ([xymon#414](https://github.com/xymon-monitoring/xymon/pull/414))
-for the static three and `XYMONCACHEWWWDIR`
-([xymon#443](https://github.com/xymon-monitoring/xymon/pull/443)) for
-`rep`/`snap`; the spec sets both and keeps its hand-made moves for 4.3.31.
+`XYMONNOTESDIR`. From 4.3.32 upstream places the static three itself
+(`INSTALLSTATICWWWDIR`,
+[xymon#414](https://github.com/xymon-monitoring/xymon/pull/414)); the spec
+sets it and keeps its hand-made move for 4.3.31. `rep`/`snap` the spec always
+moves itself, and points upstream's runtime setting `XYMONCACHEWWWDIR`
+([xymon#443](https://github.com/xymon-monitoring/xymon/pull/443)) at the new
+place.
 [xymon-rpm#109](https://github.com/xymon-monitoring/xymon-rpm/issues/109)
 tracks them.
 

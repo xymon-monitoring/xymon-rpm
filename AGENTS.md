@@ -94,7 +94,7 @@ copy of one is a second place that goes stale.
   `rpm/xymon.spec` predates this repository, builds a different layout, and is
   not what these packages come from. `CONTRIBUTING.md` *Which repository* has
   the rule and what a change sent there costs.
-- **Do not touch `Version`, `Release` or `%changelog`.** `CONTRIBUTING.md`
+- **Do not touch `Version`, `Release` or `%changelog` in `rpm/xymon.spec`.** `CONTRIBUTING.md`
   *Versioning* has the three prohibitions and what each costs. They are named
   here because a generator reaches for a `%changelog` entry by default, the way
   it reaches for an attribution trailer.
@@ -122,8 +122,8 @@ The pipeline is the specification, and it is cheaper to read than to trigger:
   build of the container matrix.
 - `tests/systemd.sh`, `tests/upgrade.sh` and `tests/monitoring.sh` are
   separate jobs on one EL and one Fedora target; docs/testing.md says why.
-  `upgrade.sh` is the only suite that starts from a non-empty root, so the only
-  one that exercises `%pretrans`.
+  `upgrade.sh` is the only suite that starts from an installed Xymon, so the
+  only one where `%pretrans` has something to do.
 - The `lint` job shellchecks every shell script the repository owns, and
   `publish` waits on it. [docs/build-pipeline.md](docs/build-pipeline.md) has
   the level, the discovery rule and why publishing is gated on it.

@@ -405,8 +405,10 @@ README *Versioning* has the scheme and the reason for it, including why a
 published NEVRA is never rewritten. What it means for you, in three
 prohibitions:
 
-- Do not edit `Version` or `Release`. Both are computed at build time from the
-  two git trees.
+- Do not edit `Version` or `Release` in `rpm/xymon.spec`. Both are computed at
+  build time from the two git trees. `rpm/xymon-release.spec` is the
+  exception: its `Version` is bumped by hand when its repo file or key changes
+  ([docs/signing.md](docs/signing.md)).
 - Do not write a `%changelog` entry. It stays empty because there is no
   hand-written version for it to describe.
 - Do not republish a NEVRA. Two builds producing the same one is a versioning

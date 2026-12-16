@@ -12,7 +12,8 @@ tests, and publishes. It runs on:
 xymon-experimental milestone whose build is not in the archive yet: the newest
 published preview as `xymon_ref=preview-<milestone>-<n>` while xymon has no
 `rel-<milestone>` tag, then `xymon_ref=rel-<milestone>` until the stable
-channel holds it. Nothing else starts a release build. A failed build is
+channel holds it. Nothing else starts a release build automatically; a
+maintainer can also dispatch a `rel-*` tag by hand. A failed build is
 dispatched again the next night, since the archive records only successes.
 
 Only a build of `main`, of a `rel-*` tag or of a `preview-*` tag publishes;
@@ -105,8 +106,8 @@ commit: `publish`'s state store, and a copy a person can read or restore. It
 is a separate repository so that a clone of the packaging does not fetch the
 rpms. It is reached with a deploy key, since `github.token` covers only this
 repository ([signing.md](signing.md) *Rotating the archive deploy key*).
-History is not kept: nothing reads it, and git cannot compress signed rpms
-against each other.
+History is not kept: nothing reads it, and it would keep every package that
+retention prunes.
 
 **The archive has a package before the site does**, by under a minute, because
 `pages` deploys after the archive push. A 404 from the site in that window is

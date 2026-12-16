@@ -24,8 +24,8 @@ check the fingerprint before you install:
 
 ```sh
 curl -o /etc/yum.repos.d/xymon.repo https://xymon-monitoring.github.io/xymon-rpm/xymon.repo
-gpg --show-keys /etc/pki/rpm-gpg/RPM-GPG-KEY-xymon      # with xymon-release
-curl -s https://xymon-monitoring.github.io/xymon-rpm/RPM-GPG-KEY-xymon | gpg --show-keys
+gpg --show-keys --with-fingerprint /etc/pki/rpm-gpg/RPM-GPG-KEY-xymon   # with xymon-release
+curl -s https://xymon-monitoring.github.io/xymon-rpm/RPM-GPG-KEY-xymon | gpg --show-keys --with-fingerprint
 ```
 
 ## How CI signs
@@ -46,19 +46,22 @@ The copy to renew or revoke from is `rpm-signing/` in
 the revocation certificate (a secret cannot be read back). Others: the
 `GPG_PRIVATE_KEY` secret and the generating maintainer's keyring.
 
-**If the key is compromised:** publish the revocation certificate, generate
-a new key into `GPG_PRIVATE_KEY`, ship an `xymon-release` with the revocation
-and the new key, then re-sign and republish what must stay installable.
+**If the key is compromised:** publish the revocation certificate and the new
+fingerprint (README, landing page, an announcement), generate a new key into
+`GPG_PRIVATE_KEY`, ship an `xymon-release` with the new key, then re-sign and
+republish what must stay installable. `xymon-release` carries one key and no
+revocation, so each host removes the old one itself:
+`rpm -e gpg-pubkey-aa08904a`.
 
 ## Renewing before expiry
 
 Expiry stops new signatures only. Renewal keeps the fingerprint, but CI
 signs with the copy in its secret, so that must be replaced too.
 
+Run `gpg --edit-key "Xymon Project"`, enter `expire`, choose the new period,
+then enter `save`. Then:
+
 ```sh
-gpg --edit-key "Xymon Project"
-> expire            # choose a new period
-> save
 gpg --armor --export "Xymon Project" > RPM-GPG-KEY-xymon
 gpg --armor --export-secret-keys "Xymon Project" \
   | gh secret set GPG_PRIVATE_KEY --repo xymon-monitoring/xymon-rpm
@@ -69,8 +72,9 @@ Commit the public key and bump `Version` in `rpm/xymon-release.spec`.
 ## Rotating the archive deploy key
 
 The `ARCHIVE_DEPLOY_KEY` SSH key writes to
-`xymon-monitoring/xymon-rpm-archive`. It signs nothing and cannot reach users
-(Pages serves the workflow's artifact). It never expires; rotate it when
+`xymon-monitoring/xymon-rpm-archive`. It signs nothing and cannot deploy the
+site, but every publish starts from what it can write, so treat it as able to
+change what users get. It never expires; rotate it when
 someone with access leaves, or on suspicion:
 
 ```sh
@@ -80,7 +84,8 @@ gh api -X POST repos/xymon-monitoring/xymon-rpm-archive/keys \
 gh secret set ARCHIVE_DEPLOY_KEY --repo xymon-monitoring/xymon-rpm < ./archive-key
 # then delete the old key, and the local copies
 gh api repos/xymon-monitoring/xymon-rpm-archive/keys --jq '.[] | "\(.id) \(.title) \(.created_at)"'
-gh api -X DELETE repos/xymon-monitoring/xymon-rpm-archive/keys/<old id>
+OLD_ID=12345678    # the old key's id, from the list above
+gh api -X DELETE "repos/xymon-monitoring/xymon-rpm-archive/keys/$OLD_ID"
 shred -u ./archive-key ./archive-key.pub
 ```
 
@@ -105,8 +110,8 @@ gpg --armor --export-secret-keys "Xymon Project" \
   | gh secret set GPG_PRIVATE_KEY --repo xymon-monitoring/xymon-rpm
 ```
 
-RSA, because EL8's rpm predates reliable EdDSA. The pipe keeps the private
-key off disk.
+RSA, because EL8's rpm predates reliable EdDSA. The pipe avoids an exported
+copy of the private key on disk; the key itself stays in the keyring.
 
 A new key has a new fingerprint: update *The key* above, the README and
 `rpm/fingerprint` (shown on the index page by `build/mkindex.sh:16`), and bump

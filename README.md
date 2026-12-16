@@ -41,15 +41,18 @@ BD24 FB87 154D 561B 66F6  66DF 639D E923 AA08 904A
 ```
 
 The procedures below fetch the repo file directly. The landing page also
-links `xymon-release`, a package carrying the file and the key, so rpm checks
-the key against the package signature instead of trusting it on first fetch.
+links `xymon-release`, a package carrying the file and the key. Installing it
+trusts the key it carries, as fetching the file does, so check the fingerprint
+above either way.
 
 ### Releases
 
 On EL 8, 9 and 10:
 
 ```sh
-# Server only: EPEL for fping, which no RHEL repository carries.
+# Server only: EPEL for fping, which no RHEL repository carries. On RHEL itself,
+# install https://dl.fedoraproject.org/pub/epel/epel-release-latest-N.noarch.rpm
+# (N = 8, 9 or 10) instead.
 dnf install epel-release
 curl -fsSLo /etc/yum.repos.d/xymon.repo \
   https://xymon-monitoring.github.io/xymon-rpm/xymon.repo
@@ -117,8 +120,8 @@ dnf install xymon     # promote a client to a server
 dnf remove xymon      # demote a server to a client; then set XYMSRV
 ```
 
-SELinux: `%post` loads the policy modules and `%posttrans` labels what the
-packages install, when `semanage` is present. This layout has not been tested
+SELinux: `%post` tries to load the policy modules, and `%posttrans` labels
+what the packages install when `semanage` is present. This layout has not been tested
 under enforcing yet; details, and reporting a denial, in
 [docs/selinux.md](docs/selinux.md).
 
@@ -197,8 +200,9 @@ build that is the builder's. Deploying as an image: [docs/roadmap.md](docs/roadm
 | `stream9`, `stream10` | `quay.io/centos/centos:stream9`, `:stream10` | no — canary |
 | `fedora-rawhide` | `fedora:rawhide` | no — canary |
 
-EL builds run on AlmaLinux, so an `.el9` package runs on RHEL, Rocky, Oracle
-and Alma alike. Canaries may fail and are never published.
+EL packages are built and tested on AlmaLinux, which aims at binary
+compatibility with RHEL; CI does not install them on RHEL, Rocky or Oracle
+Linux. Canaries may fail and are never published.
 
 ## Layout
 
@@ -315,7 +319,8 @@ anything else gives downloadable artifacts only.
 
 ```sh
 dnf -y install rpm-build rpmdevtools dnf-plugins-core
-# On EL, rrdtool-devel and c-ares-devel need EPEL and CRB (PowerTools on EL8):
+# On EL, rrdtool-devel and c-ares-devel need EPEL and CRB (PowerTools on EL8;
+# on RHEL, subscription-manager repos --enable codeready-builder-for-rhel-N-x86_64-rpms):
 dnf -y install epel-release
 dnf config-manager --set-enabled crb || dnf config-manager --set-enabled powertools
 rpmdev-setuptree
