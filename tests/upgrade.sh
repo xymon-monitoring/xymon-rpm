@@ -1,8 +1,10 @@
 #!/bin/sh
 #
-# Install the currently PUBLISHED build, seed it with the state an
-# administrator creates, upgrade to the freshly built packages, and
-# prove the transaction succeeds with nothing lost.
+# Install the currently PUBLISHED build. On the current layout, seed it
+# with the state an administrator creates, upgrade to the freshly built
+# packages, and prove the transaction succeeds with nothing lost. On the
+# previous layout, prove the upgrade is refused with nothing changed, and
+# that removing and reinstalling works.
 #
 # The only test that exercises %pretrans. It exists because every layout
 # move here has had to clear a directory out of the way for a symlink,
@@ -10,6 +12,11 @@
 # that by hand found two defects no other suite could see: a failed
 # upgrade, and a migration that deleted the admin's files while moving
 # them.
+#
+# A published build with the previous layout -- the server shipping the
+# client tree and conflicting with xymon-client -- cannot be upgraded in
+# place: the new packages refuse it. Then this checks the refusal and the
+# documented way through, removing the server and installing the new pair.
 #
 # The fixture is a published channel, so this is exactly the step a user
 # of it takes: the snapshot channel by default, the line main builds, or
@@ -87,6 +94,41 @@ if [ "$published" = "$building" ]; then
 	exit 0
 fi
 
+new_client=$(find "$rpmdir" -name 'xymon-client-[0-9]*.rpm')
+
+# The previous layout: the server package shipped the client tree, so the
+# dispatcher is there, but not client.conf, which only xymon-client ships.
+if [ -e /usr/lib/xymon/client/bin/xymonlaunch-run ] &&
+   [ ! -e /usr/lib/systemd/system/xymonlaunch.service.d/client.conf ]; then
+	echo "== the published build has the previous layout: the upgrade is refused =="
+	before=$(rpm -qa 'xymon*' | sort)
+	if refuse_out=$(dnf -y $opts install "$new_server" "$new_client" 2>&1); then rc=0; else rc=$?; fi
+	check "the in-place upgrade fails" "test $rc -ne 0"
+	check "and says how to reinstall" \
+		"printf '%s' \"\$refuse_out\" | grep -q 'cannot upgrade in place from the previous package layout' &&
+		 printf '%s' \"\$refuse_out\" | grep -q 'dnf remove xymon && dnf install xymon'"
+	# A failed %pretrans skips only its own package; the client carries the
+	# same check, so neither may have been installed beside the old server.
+	check "nothing was installed or upgraded" \
+		"test \"\$(rpm -qa 'xymon*' | sort)\" = \"\$before\""
+	check "the old server is still in place" \
+		"test -x /usr/lib/xymon/server/bin/xymond"
+
+	echo "== the documented way through: remove the server, install the new pair =="
+	sed -i 's/^XYMSRV=.*/XYMSRV="192.0.2.50"/' /etc/xymon-client/xymonclient.cfg
+	cp -a /etc/xymon /etc/xymon-client /root/
+	dnf -y remove xymon >/dev/null 2>&1
+	dnf -y install "$new_server" "$new_client" >/dev/null 2>&1
+	check "the new server and client are installed" \
+		"rpm -q xymon xymon-client >/dev/null &&
+		 test \"\$(rpm -q --qf '%{version}-%{release}' xymon)\" = '$building' &&
+		 test \"\$(rpm -q --qf '%{version}-%{release}' xymon-client)\" = '$building'"
+	check "the backed-up client configuration can be put back" \
+		"cp /root/xymon-client/xymonclient.cfg /etc/xymon-client/xymonclient.cfg &&
+		 grep -q '^XYMSRV=\"192.0.2.50\"' /etc/xymon-client/xymonclient.cfg"
+	exit "$fail"
+fi
+
 echo "== seeding the state an admin would have =="
 
 # Paths written the upstream way, so this works whichever layout the
@@ -109,7 +151,6 @@ echo "         and XYMONRUNDIR taken out of xymonserver.cfg"
 
 echo "== upgrading to the build under test =="
 set -- $(find "$rpmdir" -name '*.rpm' \
-	! -name 'xymon-client-[0-9]*' \
 	! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*.src.rpm')
 
 # Transact only what the fixture has installed -- the set a real

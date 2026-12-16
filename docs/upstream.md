@@ -48,9 +48,9 @@ a preview that integrates xymon#415 before it merges -- has `make install` place
 differences from it ride in the `xymonlaunch.service.d` drop-ins, which
 systemctl composes over the generated base: `ExecStart` dispatches the role
 through `xymonlaunch-run`, `RuntimeDirectoryPreserve=yes` keeps `/run/xymon`
-across restarts, the `Alias` is restored, and -- client only -- the kill
-reverts to `KillMode=control-group` (so the client kills its children) with its
-own `EnvironmentFile`. A source without it (4.3.31, no `.service.DIST`) ships
+across restarts, the `Alias` is restored, and `client.conf` (on every host)
+reverts the kill to `KillMode=control-group` (so the client kills its children)
+with its own `EnvironmentFile`; on a server, `server.conf` sets the kill back. A source without it (4.3.31, no `.service.DIST`) ships
 the hand-maintained copy and the drop-ins below instead; those are adapted from
 `devel` where one existed, and written here where none did. The keying is on
 the generated file, not the version: the `.service.DIST` template and its build
@@ -80,9 +80,9 @@ the four differences this packaging makes to the unit remain:
 | File | Origin | Why | Upstream PR |
 | --- | --- | --- | --- |
 | `xymonlaunch.service` | adapted from `devel` | eleven directives are verbatim from `devel`'s `tools/xymonlaunch.service`, including the `xymoncmd` wrapping; the four that differ are listed above | [xymon#415](https://github.com/xymon-monitoring/xymon/pull/415) |
-| `xymonlaunch-run`, `xymonlaunch-server.conf`, `xymonlaunch-client.conf` | written here | the role dispatch itself. `xymonlaunch-run` picks the tree by which role's drop-in is present and runs `xymoncmd xymonlaunch --no-daemon`; the drop-ins carry what differs. All three exist because these two packages conflict and share one unit | — packaging-only |
+| `xymonlaunch-run`, `xymonlaunch-server.conf`, `xymonlaunch-client.conf` | written here | the role dispatch itself. `xymonlaunch-run` picks the tree by which role's drop-in is present and runs `xymoncmd xymonlaunch --no-daemon`; the drop-ins carry what differs. All three exist because one unit, from `xymon-client`, serves both the client-only host and the server that adds `xymon` | — packaging-only |
 | `xymonlaunch.service.preset` | byte-identical to `devel`'s | one line, the same one. What is ours is shipping it *only* in the server package: a fresh client must not enable itself against the baked-in `XYMSRV` | [xymon#415](https://github.com/xymon-monitoring/xymon/pull/415) |
-| `clientupdate` | written here | stands in for upstream's `clientupdate` in both packages: a packaged client is updated by the package manager, not by a tarball its server pushes. Deleting upstream's instead, as Terabithia does (TBT 8), needs `xymonclient.sh` patched too, or every client run logs the missing program; the script's header has the detail | — packaging-only |
+| `clientupdate` | written here | stands in for upstream's `clientupdate` in `xymon-client`: a packaged client is updated by the package manager, not by a tarball its server pushes. Deleting upstream's instead, as Terabithia does (TBT 8), needs `xymonclient.sh` patched too, or every client run logs the missing program; the script's header has the detail | — packaging-only |
 | `xymon.sysusers` | written here | declares the `xymon` system user and group. Which account a package creates is packaging policy; [xymon#413](https://github.com/xymon-monitoring/xymon/pull/413) proposed it upstream and was closed on that ground | — packaging-only |
 | `xymon-tmpfiles.conf` | adapted from `devel` | `devel`'s two lines create `/run/xymon`, where [xymon#219](https://github.com/xymon-monitoring/xymon/pull/219) (4.3.32) puts pidfiles and `rrd` control sockets, through the `XYMONRUNDIR` the spec sets; four added lines recreate `/var/cache/xymon/www/{rep,snap}` if `/var/cache` is cleared (xymon-rpm#132) | [xymon#415](https://github.com/xymon-monitoring/xymon/pull/415) |
 | `xymon-sysctl.conf` | byte-identical to `devel`'s | the backfeed-queue tunables; `main` has no equivalent | — none |

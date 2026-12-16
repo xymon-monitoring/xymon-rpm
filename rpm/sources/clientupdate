@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Stands in for upstream's clientupdate in both packages. A packaged
+# Stands in for upstream's clientupdate in the xymon-client package. A packaged
 # client is updated by the package manager, not by a tarball its server
 # pushes: that is policy, and the decision is this packaging's.
 #

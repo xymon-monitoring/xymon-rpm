@@ -1,8 +1,8 @@
 #!/bin/sh
 #
-# Role dispatcher for xymonlaunch.service. The xymon and xymon-client
-# packages conflict, so exactly one is installed and its drop-in says
-# which role to run.
+# Role dispatcher for xymonlaunch.service. xymon-client is installed on every
+# host; a server adds the xymon package, whose drop-in (server.conf) says to
+# run the server role.
 #
 # Both roles are the same call: xymoncmd loads the role's environment
 # file and execs xymonlaunch in the foreground, which is what a
@@ -22,9 +22,8 @@
 XYMONSERVERHOME=/usr/lib/xymon/server
 XYMONCLIENTHOME=/usr/lib/xymon/client
 
-# The marker is the server package's drop-in -- the same file the
-# scriptlets key their swap handling off, so the two cannot disagree.
-# Its presence means the server package is installed, so an unusable
+# The marker is the server package's drop-in, which only that package
+# ships. Its presence means the server package is installed, so an unusable
 # server binary is a broken installation: fail loudly rather than fall
 # back to the client role, which would look healthy while the fleet's
 # monitoring is down.
@@ -36,10 +35,41 @@ if [ -e /usr/lib/systemd/system/xymonlaunch.service.d/server.conf ]; then
 		exit 1
 	fi
 	# The server's tasks.cfg is xymonlaunch's default config, and it
-	# includes the embedded client's own entry.
+	# includes the entry that runs the server's own client.
 	exec "$XYMONSERVERHOME/bin/xymoncmd" \
 	     "$XYMONSERVERHOME/bin/xymonlaunch" --no-daemon "$@"
 fi
+
+# The client role waits until its Xymon server answers, so the first report
+# after boot is not lost to a network that is still coming up. The unit
+# cannot wait in systemd: its drop-in is on every server too, and a server
+# must not wait. This branch is the client's alone. Waiting for the server
+# itself, not for a default route or network-online, covers a static
+# configuration whose link is down and a hostname that needs DNS. It gives
+# up after XYMONCLIENT_WAIT seconds (default 90, 0 for none, set in
+# /etc/sysconfig/xymon-client) and starts anyway: reports are retried every
+# run. Not with XYMSRV="0.0.0.0", which sends to every server in XYMSERVERS.
+#
+# xymoncmd expands $-variables in the arguments it is given, so it only
+# reads XYMSRV and runs one ping here; the loop stays in this shell.
+wait=${XYMONCLIENT_WAIT:-90}
+srv=$("$XYMONCLIENTHOME/bin/xymoncmd" printenv XYMSRV 2>/dev/null)
+case "$wait:$srv" in
+0:*|*:|*:0.0.0.0) ;;
+*)
+	# Each ping is capped: toward an unreachable address it blocks for
+	# longer than the whole wait. The deadline is the clock's, not a count
+	# of rounds.
+	end=$(( $(date +%s) + wait ))
+	until timeout 5 "$XYMONCLIENTHOME/bin/xymoncmd" "$XYMONCLIENTHOME/bin/xymon" "$srv" ping >/dev/null 2>&1; do
+		if [ "$(date +%s)" -ge "$end" ]; then
+			echo "xymonlaunch-run: $srv did not answer in ${wait}s; starting anyway" >&2
+			break
+		fi
+		sleep 2
+	done
+	;;
+esac
 
 exec "$XYMONCLIENTHOME/bin/xymoncmd" \
      "$XYMONCLIENTHOME/bin/xymonlaunch" --no-daemon \

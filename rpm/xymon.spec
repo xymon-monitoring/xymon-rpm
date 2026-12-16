@@ -52,9 +52,10 @@
 
 %global xymonhome  %{_prefix}/lib/xymon
 
-# The per-role drop-ins. Named once: %%install, %%files and the %%preun
-# swap guards all derive their paths from these, so a rename cannot turn
-# a guard silently always-true.
+# The per-role drop-ins. Named once: %%install, %%files and the scriptlets
+# derive their paths from these, and xymonlaunch-run tests the same
+# server.conf, so a rename cannot leave a check probing a path no package
+# ships.
 %global dropindir  %{_unitdir}/xymonlaunch.service.d
 %global serverconf %{dropindir}/server.conf
 %global clientconf %{dropindir}/client.conf
@@ -92,8 +93,8 @@ URL:            https://github.com/xymon-monitoring/xymon
 Source0:        %{srcrepo}/archive/%{gitref}/%{name}-%{version}.tar.gz
 
 # Runtime integration files; docs/upstream.md tables their provenance and why.
-#   ONE unit for both roles, shipped identically by both packages;
-#   xymonlaunch-run picks the role by which tree is installed:
+#   ONE unit for both roles, shipped by xymon-client, which every host has;
+#   xymonlaunch-run picks the server role when server.conf is installed:
 Source1:        xymonlaunch.service
 Source3:        xymonlaunch-run
 #   what differs between roles, as a drop-in owned by that role's package
@@ -123,10 +124,8 @@ Source13:       xymon.sysusers
 #   upstream PR retires it; the script says why it is not simply deleted.
 Source16:       clientupdate
 
-# The client tree, shipped by BOTH packages (they conflict, so no host
-# ever installs it twice). Defined once and expanded into both %%files
-# sections so they cannot drift: an entry added here gets identical
-# config/attr handling in either role.
+# The client tree, shipped by xymon-client only: the server requires that
+# package and runs this same tree on itself.
 #
 # The config directory is globbed, as the server's is below: whatever
 # upstream's client/etc holds gets packaged, rather than a list that silently
@@ -134,8 +133,6 @@ Source16:       clientupdate
 # drop-in directories clientlaunch.cfg and xymonclient.cfg each declare. An
 # unpackaged directory is never reported -- check-files lists
 # -type f -o -type l -- so a list would ship without them and say nothing.
-# clientlaunch.d is the exception: the glob would ship it in both, and
-# %%files xymon excludes it. Only the client package reads clientlaunch.cfg.
 #
 # Deliberately no xymon#NNN here: nothing upstream deletes this glob, and a
 # citation in a spec comment names what would -- to a reader, and to
@@ -160,6 +157,24 @@ Source16:       clientupdate
 # so an admin's edited xymonclient.cfg or a custom gif survives; whatever
 # the package still ships is overwritten a moment later anyway, and what it
 # no longer ships is removed in %%posttrans.
+# No in-place upgrade from the layout where xymon also shipped the client
+# tree and conflicted with xymon-client: there, a server has the client
+# tree (xymonlaunch-run) but not client.conf, which only xymon-client
+# ships. Moving the ownership of a running server's files is refused rather
+# than half-done. A failed %%pretrans skips only its own package, so every
+# package that would join the old server in that transaction carries it:
+# the server, the client it requires, and the tools that require it.
+%global refuse_old_layout %{expand:
+if posix.stat("%{xymonhome}/client/bin/xymonlaunch-run") and
+   not posix.stat("%{_unitdir}/xymonlaunch.service.d/client.conf") then
+  error("xymon: cannot upgrade in place from the previous package layout.\\n" ..
+        "Back up /etc/xymon and /etc/xymon-client, then run\\n" ..
+        "  dnf remove xymon && dnf install xymon\\n" ..
+        "and restore your configuration. See\\n" ..
+        "https://github.com/xymon-monitoring/xymon-rpm/blob/main/docs/admin-guide.md#upgrading-from-the-previous-layout", 0)
+end
+}
+
 %global migrate_tree %{expand:
 -- mkdir -p: posix.mkdir makes one level only, and the new parents
 -- (/usr/share/xymon) do not exist yet on a host still running the old
@@ -213,10 +228,11 @@ local function movetree(old, new)
 end
 }
 
-# Account creation, expanded into both packages' %%pre: with no
-# dependency between the packages, whichever installs first must create
-# the xymon user itself. One definition so the two scriptlets cannot
-# drift. (EL8 predates the sysusers rpm macros, hence the fallback.)
+# Account creation, expanded into both packages' %%pre. xymon-client owns
+# the sysusers definition and is installed first, as the server requires
+# it; the server's own %%pre is a harmless second call. One definition so
+# the two scriptlets cannot drift. (EL8 predates the sysusers rpm macros,
+# hence the fallback.)
 %global create_xymon_account %{expand:%{?sysusers_create_compat:%sysusers_create_compat %{SOURCE13}}%{!?sysusers_create_compat:
 getent group xymon >/dev/null || groupadd -r xymon
 getent passwd xymon >/dev/null || useradd -r -g xymon -d %{xymonhome} -s /sbin/nologin -c "Xymon monitor" xymon}
@@ -242,33 +258,12 @@ Requires(postun): policycoreutils
 
 Requires(pre):  shadow-utils
 %{?sysusers_requires_compat}
-# A host is either a server or a client, never both. The --server build
-# produces the client tree too (the server monitors itself through it),
-# so this package ships it rather than depending on xymon-client, which
-# makes the two mutually exclusive. Role changes are one dnf swap; the
-# recipe is in README.md.
-Conflicts:      xymon-client
-# Until 20 Aug 2026 this package required xymon-client, so a server from
-# then has both installed; every such build is 4.3.31-0.<date>. Obsoleting
-# them lets dnf upgrade turn that pair into this package in one step,
-# instead of stopping on the conflict above. A client-only host still
-# upgrades to xymon-client: dnf prefers a same-name upgrade over an
-# obsoleter, which holds only while every channel publishes both packages,
-# as one spec does. Goes with the %%pretrans migration it completes.
-Obsoletes:      xymon-client < 4.3.31-1
-# xymon-client-local was folded into the client package and is absorbed here
-# too: the server already ships xymond_client (its own analysis). Obsolete it
-# so a server that had it upgrades cleanly, and provide it so anything that
-# required it stays satisfied.
-Obsoletes:      xymon-client-local < %{version}-%{release}
-Provides:       xymon-client-local = %{version}-%{release}
-# The embedded client's collectors shell out to these, same as the
-# standalone client's (see the client package's net-tools and procps-ng
-# comments).
-Requires:       net-tools
-Requires:       procps-ng
-# This package ships /etc/logrotate.d/xymon; nothing rotates it otherwise.
-Recommends:     logrotate
+# A server is a client with the server added: the client tree, its
+# configuration and the unit belong to xymon-client, and this package adds
+# the server tree, the web and the server's drop-in. Each file has one
+# owner. Role changes are dnf install xymon and dnf remove xymon. The same
+# build, so the two must stay at the same version.
+Requires:       xymon-client = %{version}-%{release}
 # Owns the apache group that rep and snap are chgrp'd to, and the
 # /etc/httpd/conf.d directory the web config drops into. rpm >= 4.19
 # generates a group(apache) requirement from the %%attr on its own, but
@@ -288,15 +283,15 @@ Xymon is a system for monitoring servers, networks and applications. It
 polls network services, collects data reported by clients, raises alerts,
 and renders the results as a web front-end backed by RRD graphs.
 
-This package contains the server, including the client component the
-server runs on itself; it conflicts with xymon-client, which is the
-same client packaged alone for every other host.
+This package contains the server. It requires xymon-client, the client
+the server runs on itself and the same package every other host uses:
+removing this package turns a server back into a client.
 
 %package client
 Summary:        Client for the Xymon network monitor
 Requires(pre):  shadow-utils
-# Both packages own the account definition: with the dependency between
-# them gone, each must be able to create the xymon user on its own.
+# Owns the account definition (the sysusers file in the client tree); the
+# server requires this package, so the account exists before it installs.
 %{?sysusers_requires_compat}
 %{?systemd_requires}
 # xymonclient-linux.sh hardcodes ifconfig, netstat and route with no
@@ -328,9 +323,8 @@ rather than on the server: add --local to the client's entry in
 clientlaunch.cfg (configured through localclient.cfg). This was the separate
 xymon-client-local package.
 
-Install it on hosts that are not the Xymon server. The server package
-embeds this same client and conflicts with this package: a host is one
-role or the other, and both run it as xymonlaunch.service.
+Install it on every host. On the Xymon server, the xymon package adds the
+server to it; either way the host runs one service, xymonlaunch.service.
 
 %package devel
 Summary:        Headers and static libraries for building Xymon modules
@@ -485,9 +479,9 @@ for v in %{selinux_variants}; do
 done
 %endif
 
-# systemd: ONE unit for both roles, shipped by both packages (they
-# conflict, so it is never on a host twice). xymonlaunch-run picks the
-# role by which tree is installed.
+# systemd: ONE unit for both roles, shipped by xymon-client; the server
+# package adds server.conf, and xymonlaunch-run picks the server role when
+# it is there.
 install -Dpm 0755 %{SOURCE3}  %{buildroot}%{xymonhome}/client/bin/xymonlaunch-run
 install -d %{buildroot}%{dropindir}
 # The unit itself. On a source that carries xymon#415's generated unit,
@@ -519,8 +513,7 @@ install -Dpm 0644 %{SOURCE11} %{buildroot}%{_sysctldir}/70-xymon.conf
 install -Dpm 0644 %{SOURCE13} %{buildroot}%{_sysusersdir}/xymon.conf
 %endif
 
-# Over the built clientupdate, in the one client tree both packages
-# ship. Its manual pages stay: the web help's index and xymon(7) link the
+# Over the built clientupdate, in the client tree xymon-client ships. Its manual pages stay: the web help's index and xymon(7) link the
 # HTML copy, so removing it leaves dead links, and the program says for
 # itself why it declines when an update is asked for.
 install -pm 0755 %{SOURCE16} %{buildroot}%{xymonhome}/client/bin/clientupdate
@@ -528,8 +521,8 @@ install -pm 0755 %{SOURCE16} %{buildroot}%{xymonhome}/client/bin/clientupdate
 # xymond_client into the client tree, where xymonclient.sh --local runs it
 # ($XYMONHOME/bin) and where upstream's install-localclient puts it for a
 # client-only build. A link stays in server/bin for xymond's client channel,
-# which runs it from there; the server package ships the client tree too, so
-# the link always resolves. Debian's split does the same.
+# which runs it from there; the server requires xymon-client, which ships the
+# target, so the link always resolves. Debian's split does the same.
 mv %{buildroot}%{xymonhome}/server/bin/xymond_client %{buildroot}%{xymonhome}/client/bin/xymond_client
 ln -s ../../client/bin/xymond_client %{buildroot}%{xymonhome}/server/bin/xymond_client
 
@@ -676,14 +669,15 @@ if [ ! -L %{buildroot}%{xymonhome}/client/etc ]; then
                %{buildroot}%{_sysconfdir}/xymon-client/xymonclient.d
 fi
 
-# Both drop-in directories are in the one buildroot, whoever made them.
-# xymonclient.d ships in both packages -- the server's embedded client still
-# reads xymonclient.cfg. clientlaunch.d ships only in the client package: the
-# server never reads clientlaunch.cfg (it launches the embedded client from
-# tasks.cfg), so a drop-in there would be silently unused; extra server
-# tasks belong in tasks.d. The %%files split is next to each listing.
+# Both drop-in directories are in the one buildroot, whoever made them, and
+# both belong to xymon-client, so a server has them too. The server's own
+# client reads xymonclient.cfg, and with it xymonclient.d. It never reads
+# clientlaunch.cfg (the server launches its client from tasks.cfg), so on a
+# server a drop-in in clientlaunch.d is unused; extra server tasks belong in
+# tasks.d.
 
 %pretrans -p <lua>
+%refuse_old_layout
 %migrate_tree
 movetree("%{xymonhome}/client/etc", "%{_sysconfdir}/xymon-client")
 movetree("%{_sharedstatedir}/xymon/www/gifs", "%{_datadir}/xymon/www/gifs")
@@ -698,9 +692,13 @@ movetree("%{_sharedstatedir}/xymon/www/rep", "%{_localstatedir}/cache/xymon/www/
 movetree("%{_sharedstatedir}/xymon/www/snap", "%{_localstatedir}/cache/xymon/www/snap")
 
 %pretrans client -p <lua>
+%refuse_old_layout
 -- The client package ships no www tree, so it has only the one move.
 %migrate_tree
 movetree("%{xymonhome}/client/etc", "%{_sysconfdir}/xymon-client")
+
+%pretrans tools -p <lua>
+%refuse_old_layout
 
 %pre
 %create_xymon_account
@@ -709,11 +707,10 @@ movetree("%{xymonhome}/client/etc", "%{_sysconfdir}/xymon-client")
 %create_xymon_account
 
 %post
-# Skipped during a promotion, for the reason given in %%post client: the
-# departing package's state must not be overridden by a preset run.
-if [ ! -e %{clientconf} ]; then
+# The server's preset enables the unit on install: a server is meant to
+# run, unlike a fresh client (see %%files client). That includes a client
+# being promoted -- installing the server is the decision to run one.
 %systemd_post xymonlaunch.service
-fi
 %tmpfiles_create %{_tmpfilesdir}/xymon.conf
 # Replace the placeholder baked in at build time (see %%build).
 #
@@ -846,28 +843,38 @@ fi
 if [ -d /run/systemd/system ]; then
     systemctl try-reload-or-restart httpd.service >/dev/null 2>&1 || :
 fi
+# A promotion: the unit is still running the client role it started with.
+# Restart it into the server role now that the server's files are labeled.
+# Keyed on what runs, not on how this transaction got here: anything but the
+# server tree's launcher is the client role, running or still waiting for
+# its server in xymonlaunch-run.
+if [ -d /run/systemd/system ] && systemctl is-active --quiet xymonlaunch.service; then
+    pid=$(systemctl show -p MainPID --value xymonlaunch.service 2>/dev/null)
+    if [ -n "$pid" ] && ! tr '\0' ' ' < /proc/"$pid"/cmdline 2>/dev/null | grep -q '/server/bin/xymonlaunch'; then
+        systemctl daemon-reload >/dev/null 2>&1 || :
+        systemctl restart xymonlaunch.service >/dev/null 2>&1 || :
+    fi
+fi
 
 %preun
-# Swap-aware: in a demotion (dnf swap xymon xymon-client) the client
-# package is already installed when this runs -- installs precede erases
-# -- so enablement must survive. Its packaged drop-in is the marker: it
-# lives under /usr/lib (admin drop-ins go to /etc/systemd), so it cannot
-# be faked by configuration, and unlike `rpm -q` it cannot deadlock the
-# rpmdb from inside a scriptlet.
-#
-# The server IS stopped here, while server.conf still applies: that is
-# what keeps xymond's children alive through the stop so they can finish
-# checkpoints. Stopping after the erase removed the drop-in would kill
-# the cgroup mid-write. Enablement is untouched, so the swap's
-# `systemctl restart` brings the new role up.
-if [ -e %{clientconf} ]; then
+# Erase only: a demotion (dnf remove xymon), or the first half of removing
+# both packages. The server is stopped here, while server.conf still
+# applies: that keeps xymond's children alive through the stop so they
+# finish their checkpoints. Enablement belongs to the unit, which is
+# xymon-client's: it stays, and %%postun brings the client role up.
+if [ $1 -eq 0 ]; then
     systemctl stop xymonlaunch.service >/dev/null 2>&1 || :
-else
-%systemd_preun xymonlaunch.service
 fi
 
 %postun
 %systemd_postun_with_restart xymonlaunch.service
+# A demotion: the client package stays, with the unit. Bring the client role
+# up if the unit is enabled; a disabled one stays as the admin left it.
+if [ $1 -eq 0 ] && [ -e %{clientconf} ] && [ -d /run/systemd/system ] &&
+   systemctl is-enabled --quiet xymonlaunch.service 2>/dev/null; then
+    systemctl daemon-reload >/dev/null 2>&1 || :
+    systemctl start xymonlaunch.service >/dev/null 2>&1 || :
+fi
 # The removal half of the %%posttrans reload. The conf.d drop-in is gone, but a
 # running httpd keeps serving /xymon from the config it last read, aliased
 # to trees just deleted, until something reloads it. Erase only: on an
@@ -894,8 +901,8 @@ if [ $1 -eq 0 ] && command -v semanage >/dev/null 2>&1; then
     semanage fcontext -d '%{_sharedstatedir}/xymon/hostdata(/.*)?' 2>/dev/null || :
     semanage fcontext -d '%{_sysconfdir}/xymon/critical\.cfg(\.bak)?' 2>/dev/null || :
     semanage fcontext -d '%{_sysconfdir}/xymon/xymonpasswd'        2>/dev/null || :
-    # Shared with the client package: in a demotion it is installed by
-    # now (see %%preun), and its client/bin still needs the rule.
+    # Shared with the client package, which stays after a demotion and still
+    # needs the rule for its client/bin; client.conf says it is there.
     if [ ! -e %{clientconf} ]; then
         semanage fcontext -d '%{xymonhome}/client/bin(/.*)?'       2>/dev/null || :
     fi
@@ -915,10 +922,13 @@ fi
 %doc README README.CLIENT RELEASENOTES CREDITS Changes
 %{_mandir}/man*/*
 %exclude %{_mandir}/man1/xymontools.1*
+# xymon-client's, with the program they describe.
+%exclude %{_mandir}/man8/xymond_client.8*
+%exclude %{_mandir}/man5/analysis.cfg.5*
 %{_bindir}/xymon
 %{_bindir}/xymoncmd
 %{_sbindir}/xymonlaunch
-%{_unitdir}/xymonlaunch.service
+# The unit is xymon-client's; this package adds the server role's drop-in.
 %dir %{dropindir}
 %{serverconf}
 %{_presetdir}/50-xymonlaunch.preset
@@ -949,15 +959,8 @@ fi
 # Static web content -- gifs, help, menu -- in %%{_datadir}/xymon/www,
 # reached through symlinks in the www tree (see %%install).
 %{_datadir}/xymon
-# The embedded client: the same tree the build produces for the
-# standalone package, shipped here because the server runs it on itself
-# through tasks.cfg. One shared definition with %%files client (see the
-# %%global at the top), so the two roles cannot drift.
-%client_tree_filelist
-# The glob would otherwise ship clientlaunch.d here too. The server never
-# reads clientlaunch.cfg -- extra tasks belong in tasks.d -- so owning
-# the directory would invite drop-ins that are silently never loaded.
-%exclude %{_sysconfdir}/xymon-client/clientlaunch.d
+# The client tree the server runs on itself (through tasks.cfg) is
+# xymon-client's, which this package requires.
 %attr(0755,xymon,xymon) %dir %{_localstatedir}/log/xymon
 %attr(-,xymon,xymon) %{_sharedstatedir}/xymon
 %attr(0755,xymon,xymon) %dir %{_localstatedir}/cache/xymon
@@ -975,14 +978,11 @@ fi
 %doc xymon-client.te
 
 %post client
-# In a demotion the server package -- and its "enable xymonlaunch"
-# preset -- is still installed here. Running the preset would re-enable
-# a unit the admin may have disabled, and contradict this package's
-# no-preset design (see %%files client). The %%preun guards already carry
-# enablement across a swap.
-if [ ! -e %{serverconf} ]; then
+# On install, the client's policy: no preset, so the unit stays disabled
+# until the client is configured (see %%files client). When the server is
+# installed in the same transaction, its %%post runs after this one and
+# applies the server's preset.
 %systemd_post xymonlaunch.service
-fi
 # The old layout shipped xymon-client.service; carry its enablement and
 # any running instance over to the shared name, then clear it.
 # is-enabled and is-active are separate checks: an enabled-but-stopped
@@ -1021,22 +1021,14 @@ fi
 rmdir %{xymonhome}/server/bin %{xymonhome}/server 2>/dev/null || :
 
 %preun client
-# Mirror of the server's guard: in a promotion (dnf swap xymon-client
-# xymon) the server package is already installed when this runs, the
-# unit's enablement must survive the client package's erase, and the
-# running client is stopped here while client.conf still applies -- its
-# cgroup kill is what stops the report script with it.
-if [ -e %{serverconf} ]; then
-    systemctl stop xymonlaunch.service >/dev/null 2>&1 || :
-else
+# The unit is this package's: erasing it disables and stops the service.
+# The server requires this package, so on a server it is erased after
+# xymon, whose %%preun has already stopped the server role.
 %systemd_preun xymonlaunch.service
-fi
 
 %postun client
 %systemd_postun_with_restart xymonlaunch.service
-# Kept in a promotion: the server package is installed by now (see
-# %%preun client) and labels the same client/bin.
-if [ $1 -eq 0 ] && [ ! -e %{serverconf} ] && command -v semanage >/dev/null 2>&1; then
+if [ $1 -eq 0 ] && command -v semanage >/dev/null 2>&1; then
     semanage fcontext -d '%{xymonhome}/client/bin(/.*)?' 2>/dev/null || :
 fi
 %if %{with selinux}
@@ -1051,9 +1043,9 @@ exit 0
 %files client
 %license COPYING
 %doc README.CLIENT
-# The same unit the server package ships -- one service name,
-# xymonlaunch.service, on every host; xymonlaunch-run picks the role --
-# plus the client role's drop-in. Deliberately NO preset: a fresh
+# The one unit, xymonlaunch.service, on every host -- xymonlaunch-run picks
+# the role, and the server package adds its drop-in -- plus the client
+# role's drop-in. Deliberately NO preset: a fresh
 # client must not start unconfigured against the baked-in 127.0.0.1,
 # so enablement stays an explicit admin step.
 %{_unitdir}/xymonlaunch.service
@@ -1062,9 +1054,7 @@ exit 0
 %config(noreplace) %{_sysconfdir}/sysconfig/xymon-client
 %dir %{xymonhome}
 %client_tree_filelist
-# Packaged here only: see the matching %%exclude in %%files. Named
-# explicitly so a glob-behaviour change cannot drop it from the one
-# package that needs it.
+# Named explicitly so a glob-behaviour change cannot drop it.
 %dir %{_sysconfdir}/xymon-client/clientlaunch.d
 %attr(0755,xymon,xymon) %dir %{_localstatedir}/log/xymon
 %if %{with selinux}

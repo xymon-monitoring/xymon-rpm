@@ -6,7 +6,7 @@
 # swallowed by `|| :` and the scriptlets "pass" by doing nothing.
 #
 # Everything asserted here is a bug this packaging has actually had:
-# enablement lost across a swap, a disabled unit re-enabled by the
+# enablement lost across a role change, a disabled unit re-enabled by the
 # departing package's preset, a fresh client auto-started against an
 # unconfigured server address, the wrong role's kill semantics applied.
 #
@@ -74,6 +74,7 @@ role_of() {
 	case "$pid" in ''|0) echo none; return ;; esac
 	cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || echo)
 	case "$cmd" in
+	*/xymonlaunch-run*)        echo waiting ;;
 	*/server/bin/xymonlaunch*) echo server ;;
 	*/client/bin/xymonlaunch*) echo client ;;
 	*)                         echo "unknown:$cmd" ;;
@@ -90,8 +91,24 @@ check "installing the client does not enable the unit" \
 check "installing the client does not start the unit" \
 	"! systemctl is-active --quiet $unit"
 
-echo "== the client role runs =="
+echo "== the client waits for its server, then starts anyway =="
+# xymonlaunch-run waits, in the client role only, until XYMSRV answers a
+# ping, for at most XYMONCLIENT_WAIT seconds. 192.0.2.1 (TEST-NET-1) never
+# answers; a short limit keeps the test quick.
+echo 'XYMSRV="192.0.2.1"' > /etc/xymon-client/xymonclient.d/test-server.cfg
+echo 'XYMONCLIENT_WAIT=10' >> /etc/sysconfig/xymon-client
 systemctl enable --now "$unit" >/dev/null 2>&1 || :
+sleep 3
+check "the client is still waiting for its server" \
+	"systemctl is-active --quiet $unit && test \"\$(role_of)\" = waiting"
+sleep 15
+check "after the limit it starts anyway, in the client role" \
+	"systemctl is-active --quiet $unit && test \"\$(role_of)\" = client"
+# From here on no wait, so the role changes below start at once.
+sed -i 's/^XYMONCLIENT_WAIT=.*/XYMONCLIENT_WAIT=0/' /etc/sysconfig/xymon-client
+
+echo "== the client role runs =="
+systemctl restart "$unit" >/dev/null 2>&1 || :
 sleep 3
 
 check "the unit is active in the client role" \
@@ -104,28 +121,26 @@ check "the client role uses the default cgroup kill" \
 
 client_pid=$(systemctl show -p MainPID --value "$unit")
 
-echo "== promotion: dnf swap xymon-client xymon =="
-dnf -y install --allowerasing "$server" >/dev/null
+echo "== promotion: dnf install xymon =="
+dnf -y install "$server" >/dev/null
+sleep 3
 
-# The swap must stop the old role -- while its own drop-in still
-# applies -- and must leave enablement alone, so the documented
-# restart brings the new role up on a host that still starts at boot.
+# The client package and its unit stay; the server's %posttrans restarts
+# the running unit into the server role, after the server's files are
+# labeled. No manual restart.
 check "the promotion stopped the old client process" \
 	"! kill -0 $client_pid 2>/dev/null"
 check "the unit stayed enabled across the promotion" \
 	"systemctl is-enabled --quiet $unit"
-
-systemctl restart "$unit" >/dev/null 2>&1 || :
-sleep 3
-
-check "the unit is active in the server role after the restart" \
+check "the unit is active in the server role without a manual restart" \
 	"systemctl is-active --quiet $unit && test \"\$(role_of)\" = server"
 
-# The server's drop-in must now be the one in effect: this is what
-# keeps xymond's children alive through a stop so they can finish
-# checkpoints.
+# Both drop-ins are installed now, client.conf then server.conf; the
+# server's must win: it keeps xymond's children alive through a stop so
+# they can finish checkpoints.
 check "the server role protects xymond's children on stop" \
-	"systemctl show -p KillMode --value $unit | grep -qx 'process'"
+	"systemctl show -p KillMode --value $unit | grep -qx 'process' &&
+	 systemctl show -p SendSIGKILL --value $unit | grep -qx 'no'"
 
 echo "== the server's pidfiles and control sockets go to /run/xymon =="
 # From 4.3.32 (xymon#219) they follow XYMONRUNDIR, which the spec sets to
@@ -163,49 +178,54 @@ else
 	echo "skip     a 4.3.31 build: its pidfiles and sockets stay in /var/log/xymon and tmp/ (no XYMONRUNDIR)"
 fi
 
-echo "== a deliberately disabled unit must stay disabled across a swap =="
-systemctl disable --now "$unit" >/dev/null 2>&1 || :
-
-# The departing package's preset ("enable xymonlaunch.service") is
-# still on disk during the swap; a preset run here would silently
-# re-enable monitoring an admin had turned off.
-dnf -y install --allowerasing "$client" >/dev/null
-check "the demotion did not re-enable the disabled unit" \
-	"! systemctl is-enabled --quiet $unit"
-check "the demotion did not start the disabled unit" \
-	"! systemctl is-active --quiet $unit"
-
-echo "== demotion of a running server =="
-dnf -y install --allowerasing "$server" >/dev/null
-systemctl enable --now "$unit" >/dev/null 2>&1 || :
+echo "== a reinstall of the pair leaves monitoring running =="
+# A reinstall runs the scriptlets as an upgrade does ($1 = 1 in %preun):
+# the role-change paths must not fire, and the unit must be running again
+# afterwards. This checks the end state, not that the service never
+# stopped: %systemd_postun_with_restart restarts it once.
+dnf -y reinstall "$server" "$client" >/dev/null
 sleep 3
-server_pid=$(systemctl show -p MainPID --value "$unit")
-check "the server role is running again" \
+check "the unit is still active in the server role after the reinstall" \
 	"systemctl is-active --quiet $unit && test \"\$(role_of)\" = server"
+check "the unit is still enabled after the reinstall" \
+	"systemctl is-enabled --quiet $unit"
 
-dnf -y install --allowerasing "$client" >/dev/null
+echo "== demotion of a running server: dnf remove xymon =="
+server_pid=$(systemctl show -p MainPID --value "$unit")
+dnf -y remove xymon >/dev/null
+sleep 3
 
 check "the demotion stopped the old server process" \
 	"! kill -0 $server_pid 2>/dev/null"
 check "the unit stayed enabled across the demotion" \
 	"systemctl is-enabled --quiet $unit"
-
-systemctl restart "$unit" >/dev/null 2>&1 || :
-sleep 3
-
-check "the unit is active in the client role after the restart" \
+check "the unit is active in the client role without a manual restart" \
 	"systemctl is-active --quiet $unit && test \"\$(role_of)\" = client"
 check "the client's kill semantics are back" \
 	"systemctl show -p KillMode --value $unit | grep -qx 'control-group'"
 
-echo "== plain removal still tears down =="
-# The guards must only spare the unit during a swap: an ordinary
-# removal has to disable and stop it, or the host boots into a failed
-# unit forever.
-dnf -y remove xymon-client >/dev/null
-check "removing the last package stopped the unit" \
+echo "== a deliberately disabled unit stays down across a demotion =="
+dnf -y install "$server" >/dev/null
+systemctl disable --now "$unit" >/dev/null 2>&1 || :
+dnf -y remove xymon >/dev/null
+check "the demotion did not re-enable the disabled unit" \
+	"! systemctl is-enabled --quiet $unit"
+check "the demotion did not start the disabled unit" \
 	"! systemctl is-active --quiet $unit"
-check "removing the last package left no enablement behind" \
+
+echo "== removing the client on a server removes both and tears down =="
+# The server requires the client, so dnf removes both. The unit is the
+# client's: its %preun disables and stops it, or the host boots into a
+# failed unit forever.
+dnf -y install "$server" >/dev/null
+systemctl enable --now "$unit" >/dev/null 2>&1 || :
+sleep 3
+dnf -y remove xymon-client >/dev/null
+check "both packages are gone" \
+	"! rpm -q xymon && ! rpm -q xymon-client"
+check "removing the packages stopped the unit" \
+	"! systemctl is-active --quiet $unit"
+check "removing the packages left no enablement behind" \
 	"! systemctl is-enabled $unit 2>/dev/null | grep -q enabled"
 
 echo "== a running httpd follows the web config on install and removal =="
@@ -228,8 +248,12 @@ before=$(code)
 check "/xymon is unserved before the server package is installed (got $before)" \
 	"test '$before' = 404"
 
-dnf -y install "$server" >/dev/null
+dnf -y install "$server" "$client" >/dev/null
 after=$(code)
+# A fresh server, client pulled in with it: the server's preset enables
+# the unit, which the client's policy alone would leave disabled.
+check "a fresh server install enables the unit" \
+	"systemctl is-enabled --quiet $unit"
 check "installing the server reloaded httpd, so /xymon is served (got $after)" \
 	"test '$after' != 404"
 check "httpd is still up -- reloaded, not restarted into failure" \

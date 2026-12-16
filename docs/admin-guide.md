@@ -1,11 +1,10 @@
 # Where things live, and how to run them
 
-A host is either a **server** (`xymon`) or a **client** (`xymon-client`);
-the packages conflict, so nothing is ever both. Both run the same service,
-`xymonlaunch.service`, so every command below is identical everywhere; only
-the files differ. A server also monitors *itself* through an embedded client
-tree driven from its own `tasks.cfg`, so client files on a server are
-normal.
+Every host has the **client** (`xymon-client`); a **server** adds `xymon`,
+which requires it. Both roles run the same service, `xymonlaunch.service`,
+so every command below is identical everywhere; only the files differ. A
+server monitors *itself* through that client, driven from its own
+`tasks.cfg`, so client files on a server are normal.
 
 ## The layout
 
@@ -23,13 +22,13 @@ A **server host** (`xymon`):
 ├── hosts.d/ alerts.d/ tasks.d/ …    drop-ins
 ├── web/                        page headers, footers, forms
 └── xymonpasswd  xymongroups    web logins (apache-owned)
-/etc/xymon-client/              the embedded client's config
+/etc/xymon-client/              the client's config (xymon-client)
 /etc/sysconfig/xymonlaunch      XYMONLAUNCHOPTS
 /etc/httpd/conf.d/xymon-apache.conf   serves /xymon, /xymon-cgi/, /xymon-seccgi/
 /usr/lib/xymon/
 ├── server/bin/                 xymond, xymongen, xymonnet, xymond_*
 ├── cgi-bin/  cgi-secure/       web CGIs (cgi-secure needs a login)
-└── client/                     the embedded client
+└── client/                     the client (xymon-client)
 /usr/share/xymon/www/           gifs/ help/ menu/ — static web content
 /var/lib/xymon/                 rrd/ hist/ histlogs/ hostdata/ acks/ …
 └── www/                        what xymongen writes, + symlinks to the static content and to rep/ snap/
@@ -45,18 +44,19 @@ A **client host** (`xymon-client`) has only the client half:
 ├── clientlaunch.d/             drop-ins: extra tasks
 └── xymonclient.d/              drop-ins: extra client settings
 /etc/sysconfig/xymon-client     MACHINEDOTS, SERVEROSTYPE
-/etc/logrotate.d/xymon          (both roles ship this)
+/etc/logrotate.d/xymon          (xymon-client, so on every host)
 /usr/lib/xymon/client/bin/      xymonclient.sh, logfetch, clientupdate, xymonlaunch,
                                 xymond_client (for --local) …
 /usr/lib/xymon/client/ext/  local/   your own extension scripts
 /var/log/xymon/                 xymonclient.log …
 ```
 
-The service and its role drop-in, on both:
+The service and its drop-ins: `client.conf` on every host, and `server.conf`
+too on a server:
 
 ```
 /usr/lib/systemd/system/xymonlaunch.service
-/usr/lib/systemd/system/xymonlaunch.service.d/{server,client}.conf
+/usr/lib/systemd/system/xymonlaunch.service.d/{client,server}.conf
 ```
 
 Nothing writes inside `/usr/lib`: symlinks redirect everything mutable into
@@ -77,6 +77,12 @@ The real logs are files under `/var/log/xymon/`: on a server, start with
 `xymonlaunch.log`, `xymond.log` and `xymonclient.log`; on a client,
 `xymonclient.log`. A client's `xymonlaunch` runs without `--log`, so its own
 messages go to the journal.
+
+At start, a client waits until its Xymon server (`XYMSRV`) answers, so its
+first report after boot is not lost to a network still coming up. It gives
+up after 90 seconds and starts anyway, saying so in the journal. Set
+`XYMONCLIENT_WAIT` in `/etc/sysconfig/xymon-client` to change that (0: no
+wait). A server does not wait: its own client reports over `127.0.0.1`.
 
 `systemctl reload` sends `SIGHUP`. `xymonlaunch` acts on it (rereads
 `tasks.cfg`, reopens its log) but does not pass it to the daemons it started.
@@ -168,33 +174,39 @@ tr '\0' ' ' < /proc/"$(systemctl show -p MainPID --value xymonlaunch)"/cmdline; 
   renames the `localhost` entry in `hosts.cfg` to it. Change them if you
   rename the host.
 - **Its own monitoring.** The `[xymonclient]` stanza in `tasks.cfg` runs the
-  embedded client against `/etc/xymon-client/xymonclient.cfg`. That is why a
+  client against `/etc/xymon-client/xymonclient.cfg`. That is why a
   server's `XYMSRV` stays `127.0.0.1`. Do not "fix" it.
 
 ## Changing a host's role
 
 ```sh
-dnf swap xymon-client xymon     # promote a client to the server
-dnf swap xymon xymon-client     # demote a server to a client
-systemctl restart xymonlaunch
+dnf install xymon     # promote a client to the server
+dnf remove xymon      # demote a server to a client
 ```
 
-The swap stops the old role cleanly and keeps the unit enabled; the restart
-brings the new one up. **After a demotion, set `XYMSRV`**: the former
-server's config still says `127.0.0.1`.
+A running service switches role by itself: installing the server restarts
+it as the server, and removing the server restarts it as the client, if the
+unit is enabled. The server stops cleanly first, so xymond's children
+finish their checkpoints. Installing the server applies its preset, which
+enables the unit. **After a demotion, set `XYMSRV`**: the former server's
+config still says `127.0.0.1`. `dnf remove xymon-client` on a server
+removes the server too.
 
-## Migrating from the old layout
+## Upgrading from the previous layout
 
-Before this design, `xymon` required `xymon-client` and a separate
-`xymon-client.service` carried a `Conflicts=` guard.
+Up to the 4.3.32 snapshots of December 2026, `xymon` shipped the client
+tree itself and conflicted with `xymon-client`. The new packages refuse to
+upgrade such a server in place: `dnf upgrade` stops with a message, and
+nothing is changed. To move a server over:
 
-- **Client-only hosts** upgrade normally: the client package's `%post`
-  carries enablement and any running instance over to
-  `xymonlaunch.service`.
-- **Server hosts** have both packages. The new `xymon` obsoletes the old
-  `xymon-client` (every old-layout build is `4.3.31-0.<date>`), so
-  `dnf upgrade` replaces the pair with the server alone; the running
-  server and the configuration carry over.
+```sh
+cp -a /etc/xymon /etc/xymon-client /root/     # keep your configuration
+dnf remove xymon
+dnf install xymon
+```
+
+then put back what you changed in `/root/xymon` and `/root/xymon-client`.
+A client-only host upgrades as usual.
 
 ## When something is wrong
 
@@ -207,7 +219,7 @@ Before this design, `xymon` required `xymon-client` and a separate
 | Sections empty (ifstat, ports, route; uptime, free, ps) | `net-tools` or `procps-ng` missing, or the collector failed: `xymonclient.log` |
 | Web UI loads on the server but not from elsewhere | firewalld service `http` (or `https`) on the server |
 | Web pages 500 | `xymonpasswd` missing or not `apache`-owned; httpd error log |
-| Nothing running after a swap | `systemctl restart xymonlaunch` |
+| Nothing running after a role change | the unit was disabled: `systemctl enable --now xymonlaunch` |
 
 ## Package versions: snapshots, previews and releases
 
