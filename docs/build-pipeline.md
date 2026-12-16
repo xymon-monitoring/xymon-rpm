@@ -49,8 +49,8 @@ a non-empty root (it runs once from the snapshot channel and once from the
 stable one), and `monitoring` starts daemons that would disturb the install
 test.
 
-Every job in `build.yml` has `timeout-minutes: 30` (the slowest takes about
-6), so a hung mirror fails a job visibly instead of holding it for GitHub's
+Every job in `build.yml` has `timeout-minutes: 30`, far above what any takes,
+so a hung mirror fails a job visibly instead of holding it for GitHub's
 default 6 hours. Re-running it is the fix.
 
 ## What the `rpm` job does, per target

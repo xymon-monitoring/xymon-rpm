@@ -1,6 +1,6 @@
 # How the spec is laid out
 
-`rpm/xymon.spec` is one spec, about 1,100 lines, that builds four packages
+`rpm/xymon.spec` is one spec that builds four packages
 from the upstream tree with no patches. It reads long because `%install` and
 the scriptlets compensate for what upstream does not yet provide; each
 workaround's comment names the upstream pull request that would retire it.
