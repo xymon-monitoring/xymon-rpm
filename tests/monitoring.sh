@@ -54,8 +54,11 @@ command -v pkill >/dev/null 2>&1 ||
 
 server=$(find "$rpmdir" -name 'xymon-4*.rpm' ! -name '*debug*' ! -name '*.src.rpm' | head -1)
 [ -n "$server" ] || { echo "NOT OK   no server rpm in $rpmdir"; exit 1; }
+# The server requires the client of the same build, which is in $rpmdir too.
+client=$(find "$rpmdir" -name 'xymon-client-4*.rpm' ! -name '*debug*' ! -name '*.src.rpm' | head -1)
+[ -n "$client" ] || { echo "NOT OK   no client rpm in $rpmdir"; exit 1; }
 
-dnf -y install "$server" >/dev/null 2>&1 ||
+dnf -y install "$server" "$client" >/dev/null 2>&1 ||
 	{ echo "NOT OK   the server package did not install"; exit 1; }
 
 CH=/usr/lib/xymon/client

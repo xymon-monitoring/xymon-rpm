@@ -1,9 +1,10 @@
 #!/bin/sh
 #
 # Assertions read straight from the rpms -- nothing installed, no
-# systemd. The cheap half of the safety net: the two roles' packages
-# share a unit and a whole file tree, and a divergence between them is
-# invisible to rpmbuild. The expensive half is tests/systemd.sh.
+# systemd. The cheap half of the safety net: which package owns what, the
+# server's dependency on the client, and how the unit and both role
+# drop-ins compose -- all invisible to rpmbuild. The expensive half is
+# tests/systemd.sh.
 #
 # Run from the repository root with the packages in ./out. Needs rpm and
 # rpm2cpio, so it runs inside a distro container.
@@ -75,83 +76,75 @@ serverconf=usr/lib/systemd/system/xymonlaunch.service.d/server.conf
 clientconf=usr/lib/systemd/system/xymonlaunch.service.d/client.conf
 dispatcher=usr/lib/xymon/client/bin/xymonlaunch-run
 
-echo "== the exclusion is stated in metadata =="
+echo "== the server is the client plus the server =="
 
-# The design's core promise. Without this tag the packages silently
-# co-install and both roles' launchers fight over the same host.
-check "xymon declares Conflicts: xymon-client" \
-	"rpm -qp --conflicts $server | grep -qx 'xymon-client'"
+# The design's core promise: a server installs xymon-client and adds to
+# it, so the two are always the same build. Without the version, a pinned
+# or partial upgrade could pair a server with another build's client.
+check "xymon requires xymon-client at the same version" \
+	"rpm -qp --requires $server | grep -qx \"xymon-client = $(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$server")\""
 
-check "xymon does not require xymon-client (the client is embedded)" \
-	"! rpm -qp --requires $server | grep -q '^xymon-client'"
+check "xymon no longer conflicts with xymon-client" \
+	"! rpm -qp --conflicts $server | grep -q 'xymon-client'"
 
-echo "== one unit name, one dispatcher, both packages =="
+# Each file has one owner. Directories may be shared (both packages need
+# /usr/lib/xymon and the drop-in directory); a file in both would be
+# installed twice on every server and could differ between the two.
+check "no file is shipped by both packages" \
+	"for r in server client; do
+	   eval \"rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\\n]' \\\$\$r\" |
+	     grep -v '^d' | grep -v ' /usr/lib/.build-id/' | sed 's/^[^ ]* //' | sort > $work/\$r.own
+	 done &&
+	 test -s $work/server.own && test -s $work/client.own &&
+	 test -z \"\$(comm -12 $work/server.own $work/client.own)\""
 
-# Both roles must present the same service name, and the unit and
-# dispatcher must be identical in both packages -- they are the same
-# files from one build, and a divergence would mean a host behaves
-# differently depending on which package delivered it.
+echo "== one unit, one dispatcher, from the client =="
+
+# One service name on every host, xymonlaunch.service, shipped once: by
+# xymon-client, which every host has. The server adds only its drop-in.
+check "the client package ships xymonlaunch.service" \
+	"test -s $work/client/$unit"
+check "the client package ships the role dispatcher" \
+	"test -s $work/client/$dispatcher && test -x $work/client/$dispatcher"
+check "the server package ships neither" \
+	"! test -e $work/server/$unit && ! test -e $work/server/$dispatcher"
 for role in server client; do
-	check "the $role package ships xymonlaunch.service" \
-		"test -s $work/$role/$unit"
-	check "the $role package ships the role dispatcher" \
-		"test -s $work/$role/$dispatcher && test -x $work/$role/$dispatcher"
 	check "the $role package ships no xymon-client.service" \
 		"! test -e $work/$role/usr/lib/systemd/system/xymon-client.service"
 done
 
-check "the unit is byte-identical in both packages" \
-	"cmp $work/server/$unit $work/client/$unit"
-
-check "the dispatcher is byte-identical in both packages" \
-	"cmp $work/server/$dispatcher $work/client/$dispatcher"
-
 echo "== the per-role drop-ins =="
 
-# Each role's package owns exactly its own drop-in. These files are also
-# the markers the %preun swap guards test, so a package shipping the
-# wrong one would make a guard permanently true or permanently false.
+# Each package owns exactly its own drop-in. server.conf is also the
+# marker xymonlaunch-run picks the server role by.
 check "the server package owns only server.conf" \
 	"test -s $work/server/$serverconf && ! test -e $work/server/$clientconf"
 
 check "the client package owns only client.conf" \
 	"test -s $work/client/$clientconf && ! test -e $work/client/$serverconf"
 
-# What the composed unit must do, whichever way it was built. On the Source1
-# path the base is the client's default and server.conf carries the server's
-# kill; on the generated path (xymon#415) the base carries the server's kill
-# and the client drop-in reverts it. These assert the effective behaviour,
-# keyed on which base was shipped, so neither the server's checkpoint
-# protection nor the client's cgroup kill is silently dropped.
-check "the server's effective kill protects xymond's children on stop" \
-	"if grep -qE '^KillMode=' $work/server/$unit; then
-	   grep -q '^KillMode=process' $work/server/$unit &&
-	   ! grep -qE '^KillMode=' $work/server/$serverconf
-	 else
-	   grep -q '^KillMode=process' $work/server/$serverconf &&
-	   grep -q '^SendSIGKILL=no' $work/server/$serverconf
-	 fi"
+# What the composed unit does. A client host has the unit and client.conf;
+# a server has both drop-ins, read in name order, client.conf first, so
+# the last setting wins. eff prints the value systemd ends up with.
+eff() { key=$1; shift; cat "$@" | sed -n "s/^$key=//p" | tail -1; }
 
-check "client.conf waits for the network" \
-	"grep -q '^Wants=network-online.target' $work/client/$clientconf &&
-	 grep -q '^After=network-online.target' $work/client/$clientconf"
+check "on a server, the effective kill protects xymond's children on stop" \
+	"test \"\$(eff KillMode $work/client/$unit $work/client/$clientconf $work/server/$serverconf)\" = process &&
+	 test \"\$(eff SendSIGKILL $work/client/$unit $work/client/$clientconf $work/server/$serverconf)\" = no"
 
-# The server is a listening daemon whose tasks retry; making it wait for
-# wait-online delays monitoring by up to minutes on every boot.
-check "the base unit does not wait for the network" \
-	"! grep -q 'network-online' $work/server/$unit"
+# A wedged client must not run beside its replacement: control-group,
+# set explicitly or by systemd's default.
+check "on a client, the effective kill is control-group" \
+	"case \"\$(eff KillMode $work/client/$unit $work/client/$clientconf)\" in control-group|'') ;; *) false ;; esac &&
+	 test \"\$(eff SendSIGKILL $work/client/$unit $work/client/$clientconf)\" != no"
 
-# A wedged client must not run beside its replacement, so the client's
-# effective kill is control-group. On the Source1 path the base's default
-# gives it (no override); on the generated path the base is process and
-# client.conf resets it to control-group.
-check "the client's effective kill is control-group" \
-	"if grep -qE '^KillMode=' $work/client/$unit; then
-	   grep -q '^KillMode=control-group' $work/client/$clientconf
-	 else
-	   ! grep -qE '^(KillMode|SendSIGKILL)=' $work/client/$unit &&
-	   ! grep -qE '^KillMode=' $work/client/$clientconf
-	 fi"
+# No host waits for network-online.target. client.conf is on every server
+# too, and systemd cannot remove a dependency in a later drop-in, so a wait
+# there would stall every server's boot behind wait-online. A client that
+# starts before the network loses one report; the server's own client
+# reports over 127.0.0.1.
+check "neither the unit nor a drop-in waits for the network" \
+	"! grep -qE '^(Wants|Requires|After)=.*network-online' $work/client/$unit $work/client/$clientconf $work/server/$serverconf"
 
 echo "== enablement policy =="
 
@@ -206,109 +199,79 @@ check "the apache config keeps FollowSymLinks on the www directory" \
 	"grep -A2 '<Directory \"/var/lib/xymon/www\">' $work/server/etc/httpd/conf.d/xymon-apache.conf |
 	 grep -q '^ *Options .*FollowSymLinks'"
 
-echo "== the shared client tree is identical in both packages =="
+echo "== the client tree is the client package's =="
 
-# The two packages ship the same client tree from the same build. If the
-# %files entries drift -- a config that is %config(noreplace) in one
-# role and not the other, or different permissions -- an upgrade would
-# silently reset an admin's edits on one kind of host only. rpmbuild
-# cannot see this; comparing the two manifests can.
-check "both packages list the same client tree files" \
-	"rpm -qlp $server | grep '^/usr/lib/xymon/client/' | sort > $work/s.files &&
-	 rpm -qlp $client | grep '^/usr/lib/xymon/client/' | sort > $work/c.files &&
-	 test -s $work/s.files && diff $work/s.files $work/c.files"
-
-check "both packages mark the same client configs %config(noreplace)" \
-	"rpm -qcp $server | grep '^/etc/xymon-client/' | sort > $work/s.conf &&
-	 rpm -qcp $client | grep '^/etc/xymon-client/' | sort > $work/c.conf &&
-	 test -s $work/s.conf && diff $work/s.conf $work/c.conf"
+# The server runs the client tree on itself but does not ship it: a copy
+# in both packages would be two owners for every file of it.
+check "the server package ships no client tree and no client config" \
+	"! rpm -qlp $server | grep -qE '^/usr/lib/xymon/client/|^/etc/xymon-client/'"
 
 # The FHS wants /usr shareable and read-only, so the client's editable
 # files must not live there. Upstream symlinks the server's etc to
 # /etc/xymon; this packaging adds the matching client link, and every
 # upstream-shaped $XYMONCLIENTHOME/etc/... path resolves through it.
-for role in server client; do
-	check "the $role package keeps client config out of /usr" \
-		"! rpm -qcp \$$role | grep -q '^/usr/'"
-	check "the $role package links client/etc to /etc/xymon-client" \
-		"test -L $work/$role/usr/lib/xymon/client/etc &&
-		 readlink $work/$role/usr/lib/xymon/client/etc | grep -qx /etc/xymon-client"
-	# The same for what the client writes. From 4.3.32 the build makes all
-	# three links and the spec's own moves are skipped when the etc one is
-	# there, so a build that made only that one would ship the other two as
-	# directories under /usr.
-	check "the $role package links client/tmp to /var/tmp" \
-		"readlink $work/$role/usr/lib/xymon/client/tmp | grep -qx /var/tmp"
-	check "the $role package links client/logs to /var/log/xymon" \
-		"readlink $work/$role/usr/lib/xymon/client/logs | grep -qx /var/log/xymon"
-done
+check "the client package keeps its config out of /usr" \
+	"! rpm -qcp $client | grep -q '^/usr/'"
+check "the client package links client/etc to /etc/xymon-client" \
+	"test -L $work/client/usr/lib/xymon/client/etc &&
+	 readlink $work/client/usr/lib/xymon/client/etc | grep -qx /etc/xymon-client"
+# The same for what the client writes. From 4.3.32 the build makes all
+# three links and the spec's own moves are skipped when the etc one is
+# there, so a build that made only that one would ship the other two as
+# directories under /usr.
+check "the client package links client/tmp to /var/tmp" \
+	"readlink $work/client/usr/lib/xymon/client/tmp | grep -qx /var/tmp"
+check "the client package links client/logs to /var/log/xymon" \
+	"readlink $work/client/usr/lib/xymon/client/logs | grep -qx /var/log/xymon"
 
-# The one place the two halves of /etc/xymon-client differ on purpose.
-# The server never reads clientlaunch.cfg -- it launches its embedded
-# client from tasks.cfg -- so a clientlaunch.d it owned would take
-# drop-ins and silently never load them. xymonclient.d is read by both
-# roles and ships in both. Ownership is a manifest question, so this
-# reads rpm -qlp rather than the unpacked payload, where cpio would
-# create a parent directory whether or not anything listed it.
-check "only the client package owns clientlaunch.d" \
+# Ownership is a manifest question, so these read rpm -qlp rather than
+# the unpacked payload, where cpio would create a parent directory
+# whether or not anything listed it.
+check "the client package owns clientlaunch.d and xymonclient.d" \
 	"rpm -qlp $client | grep -qx /etc/xymon-client/clientlaunch.d &&
-	 ! rpm -qlp $server | grep -qx /etc/xymon-client/clientlaunch.d"
-
-check "both packages own xymonclient.d" \
-	"rpm -qlp $server | grep -qx /etc/xymon-client/xymonclient.d &&
 	 rpm -qlp $client | grep -qx /etc/xymon-client/xymonclient.d"
 
 # Upstream's clientupdate tries to unpack a tarball the server pushes over
-# a tree rpm owns. Both packages ship this packaging's stand-in instead
-# (rpm/sources/clientupdate), the same file in each. Read from the
-# payload rather than compared with rpm/sources, so the suite still runs
-# on the rpms alone.
-check "both packages ship the packaged clientupdate, not upstream's" \
-	"for r in server client; do
-	   grep -q 'update it with the package manager' $work/\$r/usr/lib/xymon/client/bin/clientupdate || exit 1
-	 done &&
-	 cmp $work/server/usr/lib/xymon/client/bin/clientupdate $work/client/usr/lib/xymon/client/bin/clientupdate"
+# a tree rpm owns. The client ships this packaging's stand-in instead
+# (rpm/sources/clientupdate). Read from the payload rather than compared
+# with rpm/sources, so the suite still runs on the rpms alone.
+check "the client package ships the packaged clientupdate, not upstream's" \
+	"grep -q 'update it with the package manager' $work/client/usr/lib/xymon/client/bin/clientupdate"
 
-check "the client tree has identical modes and ownership in both" \
-	"rpm -qp --qf '[%{FILENAMES} %{FILEMODES:octal} %{FILEUSERNAME} %{FILEGROUPNAME}\n]' $server |
-	   grep '^/usr/lib/xymon/client/' | sort > $work/s.attr &&
-	 rpm -qp --qf '[%{FILENAMES} %{FILEMODES:octal} %{FILEUSERNAME} %{FILEGROUPNAME}\n]' $client |
-	   grep '^/usr/lib/xymon/client/' | sort > $work/c.attr &&
-	 test -s $work/s.attr && diff $work/s.attr $work/c.attr"
+check "logrotate ships with the client, editable" \
+	"rpm -qcp $client | grep -qx '/etc/logrotate.d/xymon'"
 
-check "logrotate ships with both roles, editable in both" \
-	"rpm -qcp $server | grep -qx '/etc/logrotate.d/xymon' &&
-	 rpm -qcp $client | grep -qx '/etc/logrotate.d/xymon'"
+echo "== the role marker =="
 
-echo "== the swap guards reference files that exist =="
+# xymonlaunch-run starts the server role when server.conf is there. If a
+# rename left it probing a path no package ships, every server would
+# silently run as a client.
+check "the dispatcher keys off the drop-in the server package ships" \
+	"grep -q '$serverconf' $work/client/$dispatcher && test -s $work/server/$serverconf"
 
-# The %preun guards decide whether a swap is in progress by probing the
-# other role's drop-in. If a rename ever left a guard pointing at a path
-# no package ships, the guard would be silently always-true and the swap
-# would disable the shared unit on the promoted host.
-check "the server's scriptlets probe a path the client package ships" \
-	"rpm -qp --scripts $server | grep -q '$clientconf' && test -s $work/client/$clientconf"
+echo "== the account =="
 
-check "the client's scriptlets probe a path the server package ships" \
-	"rpm -qp --scripts $client | grep -q '$serverconf' && test -s $work/server/$serverconf"
+# The client package creates the xymon account; the server, installed with
+# it, keeps its own %pre too. Two mechanisms are legitimate and which one
+# applies is the distro's choice, not ours: EL expands the sysusers macro
+# into a %pre scriptlet (and EL8, which predates the macro, uses the
+# spec's own useradd fallback), while Fedora expands it to nothing and
+# creates the account from the shipped sysusers.d snippet through
+# systemd's file trigger. Accept either; require one.
+check "the client package can create the xymon account" \
+	"rpm -qp --scripts $client | grep -qE 'sysusers|useradd' ||
+	 test -s $work/client/usr/lib/sysusers.d/xymon.conf"
 
-check "the dispatcher keys off the same marker as the scriptlets" \
-	"grep -q '$serverconf' $work/server/$dispatcher"
+echo "== no in-place upgrade from the previous layout =="
 
-echo "== both roles can stand up the account alone =="
-
-# With no dependency between the packages, whichever is installed must
-# bring the xymon account with it. Two mechanisms are legitimate and
-# which one applies is the distro's choice, not ours: EL expands the
-# sysusers macro into a %pre scriptlet (and EL8, which predates the
-# macro, uses the spec's own useradd fallback), while Fedora expands it
-# to nothing and creates the account from the shipped sysusers.d
-# snippet through systemd's file trigger. Accept either; require one.
-for role in server client; do
-	eval "rpmfile=\$$role"
-	check "the $role package can create the xymon account on its own" \
-		"rpm -qp --scripts $rpmfile | grep -qE 'sysusers|useradd' ||
-		 test -s $work/$role/usr/lib/sysusers.d/xymon.conf"
+# The packages a server upgrade would bring refuse it when the old layout
+# is installed (see refuse_old_layout in the spec). A failed %pretrans
+# skips only its own package, so all three must carry the check, or the
+# others would install beside the old server.
+tools=$(one_rpm 'xymon-tools-[0-9]*.rpm') || exit 1
+for rpmfile in $server $client $tools; do
+	check "$(rpm -qp --qf '%{name}' "$rpmfile") refuses an upgrade from the old layout" \
+		"rpm -qp --scripts $rpmfile | grep -q 'cannot upgrade in place from the previous package layout'"
 done
 
 echo "== the static archives are findable under the conventional name =="
@@ -326,20 +289,16 @@ echo "== the collectors' commands come with the client =="
 # xymonclient-linux.sh runs uptime, free, ps, top and vmstat (procps-ng)
 # and ifconfig, netstat and route (net-tools). A minimal image has none of
 # them, and their sections then arrive empty: no cpu, memory or procs
-# column, and no error. Both packages ship the client tree, so both need
-# them.
-for role in server client; do
-	eval "rpmfile=\$$role"
-	for dep in net-tools procps-ng; do
-		check "the $role package requires $dep" \
-			"rpm -qp --requires $rpmfile | grep -qx '$dep'"
-	done
+# column, and no error. The client package carries the client tree, and
+# with it these; the server gets them through the client it requires.
+for dep in net-tools procps-ng; do
+	check "the client package requires $dep" \
+		"rpm -qp --requires $client | grep -qx '$dep'"
 done
 
 echo "== the server diagnostics come with the server =="
 # Without it, xymon-tools installs on a client-only host and gives it a
 # server/ directory holding five programs with nothing to inspect.
-tools=$(one_rpm 'xymon-tools-[0-9]*.rpm') || exit 1
 check "xymon-tools requires the server at the same version" \
 	"rpm -qp --requires $tools | grep -qE '^xymon = '"
 

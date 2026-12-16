@@ -350,10 +350,10 @@ jobs:
           find ~/rpmbuild/RPMS ~/rpmbuild/SRPMS -name '*.rpm' -exec cp {} out/ \;
           ls -l out
 
-      # The two packages ship the same unit and the same client tree, and
-      # a divergence between them is invisible to rpmbuild. Reads the
-      # rpms only -- no install, no systemd. diffutils is not in the
-      # minimal images.
+      # Which package owns what, the server's dependency on the client, and
+      # how the unit and both role drop-ins compose are invisible to
+      # rpmbuild. Reads the rpms only -- no install, no systemd. diffutils
+      # is not in the minimal images.
       - name: Package checks
         run: |
           dnf -y install cpio diffutils
@@ -394,7 +394,10 @@ jobs:
   #
   # The fixture is the published snapshot channel, so this is a rolling
   # N-1 -> N check: whatever the next layout change is, the push after
-  # it exercises the migration automatically.
+  # it exercises the migration automatically. A published build with the
+  # previous layout (the server shipping the client tree) is not upgraded:
+  # the suite checks that the upgrade is refused with nothing changed, and
+  # that removing and reinstalling works.
   upgrade:
     name: upgrade-${{ matrix.name }}-from-${{ matrix.from }}
     runs-on: ubuntu-latest
@@ -423,7 +426,7 @@ jobs:
           name: ${{ matrix.artifact }}
           path: out
 
-      - name: Upgrade from the published ${{ matrix.from }} build
+      - name: Upgrade from the published ${{ matrix.from }} build, or check its refusal
         run: |
           set -eux
           docker run --rm -e UPGRADE_FROM=${{ matrix.from }} -v "$PWD:/work:ro" ${{ matrix.image }} sh -c '
@@ -549,7 +552,7 @@ jobs:
   publish:
     name: publish
     # The lifecycle test gates publishing as much as the build does:
-    # broken swap semantics are exactly the kind of defect that is
+    # broken promotion, demotion or removal is exactly the kind of defect that is
     # invisible in a package and painful on a running host.
     #
     # lint gates it for a different reason, and not for the packages'

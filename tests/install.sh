@@ -1,10 +1,10 @@
 #!/bin/sh
 #
 # Install the built packages and check what a successful rpmbuild
-# cannot tell you: that dependencies resolve, scriptlets run, the
-# conflict actually excludes, and promotion works. The walk mirrors a
-# host's life -- client-only, then the refusal to layer a server on top,
-# then promotion.
+# cannot tell you: that dependencies resolve, scriptlets run, and role
+# changes work. The walk mirrors a host's life -- client-only, then
+# promotion by installing the server beside the client, then demotion by
+# removing it.
 #
 # Run from the repository root with the packages in ./out. Containers
 # have no init, so this does not start the service; systemd-analyze
@@ -118,39 +118,26 @@ check "systemd accepts the shared unit" \
 check "log rotation ships with the client" \
 	"test -f /etc/logrotate.d/xymon"
 
-# The design's core promise: a host is one role or the other, and dnf
-# says so instead of silently layering the server on top.
-echo "== the server must refuse to install over the client =="
-# Must fail AND say why: an unrelated dnf error (bad rpm, missing dep)
-# must not pass as the conflict working. Matching any message containing
-# "conflict" is not enough either -- libdnf prefixes generic resolution
-# failures with "conflicting requests", so a broken Requires would read
-# as the design working.
-check "dnf install xymon fails on the package conflict" \
-	"if dnf -y install $server_rpm >/tmp/conflict.out 2>&1; then false;
-	 else grep -q 'conflicts with' /tmp/conflict.out &&
-	      grep -q 'xymon-client' /tmp/conflict.out; fi"
-
-# Promotion is one transaction: the server (which embeds the client
-# tree) replaces the standalone client. --allowerasing is the
-# local-file equivalent of 'dnf swap xymon-client xymon'.
+# The design's core promise: a server is the client with the server added.
+# Promotion installs the server beside the client already there; nothing
+# is erased, and the client stays the owner of its tree and its config.
 echo "== promoting the host to a server =="
-dnf -y install --allowerasing "$server_rpm"
+dnf -y install "$server_rpm"
 
-check "the swap left the server and removed the client package" \
-	"rpm -q xymon && ! rpm -q xymon-client"
+check "the promotion added the server and kept the client package" \
+	"rpm -q xymon && rpm -q xymon-client"
 
-check "the client tree survived the swap (now embedded)" \
-	"test -x /usr/lib/xymon/client/bin/xymonlaunch &&
+check "the client tree is still the client package's" \
+	"rpm -qf /usr/lib/xymon/client/bin/xymonlaunch | grep -q '^xymon-client-' &&
 	 test -x /usr/lib/xymon/client/bin/xymonlaunch-run &&
 	 test -f /etc/xymon-client/clientlaunch.cfg"
 
 check "the dispatcher now picks the server role" \
 	"test -x /usr/lib/xymon/server/bin/xymond"
 
-check "the drop-ins swapped roles with the packages" \
-	"test -f /usr/lib/systemd/system/xymonlaunch.service.d/server.conf &&
-	 ! test -e /usr/lib/systemd/system/xymonlaunch.service.d/client.conf"
+check "both drop-ins are installed, each from its own package" \
+	"rpm -qf /usr/lib/systemd/system/xymonlaunch.service.d/server.conf | grep -q '^xymon-[0-9]' &&
+	 rpm -qf /usr/lib/systemd/system/xymonlaunch.service.d/client.conf | grep -q '^xymon-client-'"
 
 # The dispatcher must refuse rather than silently run the client role
 # when the server marker is present but the server tree is not usable
@@ -161,12 +148,13 @@ check "the dispatcher fails loudly on a broken server install" \
 	 ! /usr/lib/xymon/client/bin/xymonlaunch-run --help >/dev/null 2>&1;
 	 rc=\$?; chmod 0755 /usr/lib/xymon/server/bin/xymond; test \$rc -eq 0"
 
-check "the embedded client configs are still marked config" \
-	"rpm -qc xymon | grep -qx /etc/xymon-client/xymonclient.cfg"
+check "the client configs stay the client package's" \
+	"rpm -qc xymon-client | grep -qx /etc/xymon-client/xymonclient.cfg &&
+	 ! rpm -qc xymon | grep -q '^/etc/xymon-client/'"
 
 echo "== installing the remaining subpackages =="
 # Actually the remaining ones: the server and client rpms are excluded
-# (installed above / conflicting), leaving devel and tools.
+# (installed above), leaving devel and tools.
 set -- $(find "$rpmdir" -name '*.rpm' \
 	! -name 'xymon-[0-9]*' ! -name 'xymon-client-[0-9]*' \
 	! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*.src.rpm')
@@ -339,20 +327,20 @@ for sec in 1 5 7 8; do
 done
 echo "   man7 contents: $(rpm -ql xymon | grep '/share/man/man7/' | tr '\n' ' ')"
 
-# The reverse swap: the server host becomes a client again. Exercises
-# the server package's %preun guard (the shared unit must survive the
-# erase) and rpm's install-before-erase ordering over the shared paths.
+# The server host becomes a client again by removing the server: the
+# client package and the unit it owns stay. xymon-tools requires the
+# server, so it goes with it.
 echo "== demoting the host back to a client =="
-dnf -y install --allowerasing "$client_rpm"
+dnf -y remove xymon
 
 check "the demotion left the client and removed the server" \
-	"rpm -q xymon-client && ! rpm -q xymon"
+	"rpm -q xymon-client && ! rpm -q xymon && ! rpm -q xymon-tools"
 
 check "the dispatcher picks the client role again" \
 	"test ! -x /usr/lib/xymon/server/bin/xymond &&
 	 test -x /usr/lib/xymon/client/bin/xymonlaunch-run"
 
-check "the shared unit survived and the drop-ins swapped back" \
+check "the unit survived and only the client's drop-in is left" \
 	"test -f /usr/lib/systemd/system/xymonlaunch.service &&
 	 test -f /usr/lib/systemd/system/xymonlaunch.service.d/client.conf &&
 	 ! test -e /usr/lib/systemd/system/xymonlaunch.service.d/server.conf"
