@@ -46,7 +46,8 @@ A **client host** (`xymon-client`) has only the client half:
 └── xymonclient.d/              drop-ins: extra client settings
 /etc/sysconfig/xymon-client     MACHINEDOTS, SERVEROSTYPE
 /etc/logrotate.d/xymon          (both roles ship this)
-/usr/lib/xymon/client/bin/      xymonclient.sh, logfetch, clientupdate, xymonlaunch …
+/usr/lib/xymon/client/bin/      xymonclient.sh, logfetch, clientupdate, xymonlaunch,
+                                xymond_client (for --local) …
 /usr/lib/xymon/client/ext/  local/   your own extension scripts
 /var/log/xymon/                 xymonclient.log …
 ```

@@ -515,6 +515,14 @@ install -Dpm 0644 %{SOURCE13} %{buildroot}%{_sysusersdir}/xymon.conf
 # itself why it declines when an update is asked for.
 install -pm 0755 %{SOURCE16} %{buildroot}%{xymonhome}/client/bin/clientupdate
 
+# xymond_client into the client tree, where xymonclient.sh --local runs it
+# ($XYMONHOME/bin) and where upstream's install-localclient puts it for a
+# client-only build. A link stays in server/bin for xymond's client channel,
+# which runs it from there; the server package ships the client tree too, so
+# the link always resolves. Debian's split does the same.
+mv %{buildroot}%{xymonhome}/server/bin/xymond_client %{buildroot}%{xymonhome}/client/bin/xymond_client
+ln -s ../../client/bin/xymond_client %{buildroot}%{xymonhome}/server/bin/xymond_client
+
 # Admin conveniences on $PATH, not used by the unit: xymonlaunch-run
 # execs the server tree's binaries directly, so these are for people
 # typing xymoncmd or xymon by hand.
@@ -996,6 +1004,11 @@ if command -v semanage >/dev/null 2>&1; then
     semanage fcontext -a -t bin_t '%{xymonhome}/client/bin(/.*)?' 2>/dev/null || :
     restorecon -R %{xymonhome}/client/bin 2>/dev/null || :
 fi
+# xymon-client-local up to 4.3.31 shipped xymond_client in server/bin without
+# owning the directories, so upgrading from it leaves them behind, empty and
+# owned by no package. rmdir removes only an empty directory, so a server's
+# tree is never touched.
+rmdir %{xymonhome}/server/bin %{xymonhome}/server 2>/dev/null || :
 
 %preun client
 # Mirror of the server's guard: in a promotion (dnf swap xymon-client
@@ -1050,12 +1063,8 @@ exit 0
 # xymond_client lets a client evaluate thresholds locally (--local in
 # clientlaunch.cfg, localclient.cfg above). It was the xymon-client-local
 # subpackage; folded in here so local analysis is a config choice, not a
-# separate package. The server ships it too, for its own analysis, but the
-# two packages conflict so it is never installed twice. The server/bin
-# directory is owned here for a client-only host.
-%dir %{xymonhome}/server
-%dir %{xymonhome}/server/bin
-%{xymonhome}/server/bin/xymond_client
+# separate package. The program itself is in client/bin, with the client
+# tree above (see %%install).
 %{_mandir}/man8/xymond_client.8*
 %{_mandir}/man5/analysis.cfg.5*
 
