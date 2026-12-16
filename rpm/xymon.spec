@@ -739,7 +739,7 @@ done
 %endif
 
 %posttrans
-# Help files shipped up to 4.3.31 and dropped with xymon#730, which removed
+# Help files shipped up to 4.3.31 and dropped in 4.3.32, which removed
 # the Big Brother and Hobbit upgrade path. %%pretrans moved them with the
 # rest of help/, out of the old package's path, so erasing it no longer
 # finds them and nothing owns them. Named, because once moved a file the
