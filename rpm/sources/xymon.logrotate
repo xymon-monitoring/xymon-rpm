@@ -1,11 +1,11 @@
 #
 #       Logrotate fragment for Xymon.
 #
-#       copytruncate, because nothing shipped can make the daemons reopen
-#       their logs: the packaging is systemd-only (no init script to call),
-#       and xymonlaunch on main does not relay SIGHUP to its children --
-#       that arrives with xymon#172, at which point this switches to the
-#       upstream postrotate form.
+#       copytruncate, because the stable channel's 4.3.31 cannot make the
+#       daemons reopen their logs: the packaging is systemd-only (no init
+#       script to call), and its xymonlaunch does not pass SIGHUP on to its
+#       tasks. From 4.3.32 xymon#172 does, to the tasks marked SENDHUP; this
+#       switches to the upstream postrotate form once stable builds 4.3.32.
 #
 /var/log/xymon/*.log {
         weekly
