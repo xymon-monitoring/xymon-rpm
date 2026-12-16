@@ -127,14 +127,15 @@ the tasks `tasks.cfg` marks `SENDHUP`.
 
 ```sh
 dnf install xymon     # client -> server
-dnf remove xymon      # server -> client
+dnf remove --noautoremove xymon   # server -> client
 ```
 
 A running service restarts in the new role by itself; when the server is
 removed, the client role starts only if the unit is enabled. Installing the
 server enables the unit but does not start a stopped one. **After a
 demotion, set `XYMSRV`**: it still says `127.0.0.1`. `dnf remove
-xymon-client` removes the server too.
+xymon-client` removes the server too. Keep `--noautoremove`: `xymon-client` came
+in as a dependency of `xymon`, and without it dnf removes the client as well.
 
 ## Upgrading from the previous layout
 

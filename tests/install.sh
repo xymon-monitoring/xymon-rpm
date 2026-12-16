@@ -331,7 +331,7 @@ echo "   man7 contents: $(rpm -ql xymon | grep '/share/man/man7/' | tr '\n' ' ')
 # client package and the unit it owns stay. xymon-tools requires the
 # server, so it goes with it.
 echo "== demoting the host back to a client =="
-dnf -y remove xymon
+dnf -y remove --noautoremove xymon
 
 check "the demotion left the client and removed the server" \
 	"rpm -q xymon-client && ! rpm -q xymon && ! rpm -q xymon-tools"
@@ -347,5 +347,24 @@ check "the unit survived and only the client's drop-in is left" \
 
 check "local analysis survived the demotion (xymond_client comes with the client)" \
 	"test -x /usr/lib/xymon/client/bin/xymond_client"
+
+# The demotion above starts from a client installed on its own, so dnf
+# records it as wanted. The documented install is `dnf install xymon`, which
+# pulls xymon-client in as a dependency: there a plain `dnf remove xymon`
+# also removes the client as unused, leaving no Xymon at all. Installing the
+# server by name from a throwaway repository reproduces that; local rpm files
+# named on the command line would both be recorded as wanted, and hide it.
+echo "== a server installed with dnf install xymon demotes with the documented command =="
+command -v createrepo_c >/dev/null 2>&1 || dnf -y install createrepo_c >/dev/null 2>&1 || :
+dnf -y remove xymon-client >/dev/null
+localrepo=$(mktemp -d)
+cp "$server_rpm" "$client_rpm" "$localrepo"/
+createrepo_c -q "$localrepo"
+dnf -y --repofrompath=xymon-test,"$localrepo" --setopt=xymon-test.gpgcheck=0 install xymon >/dev/null
+dnf -y remove --noautoremove xymon >/dev/null
+rm -rf "$localrepo"
+
+check "dnf remove --noautoremove xymon leaves the client installed" \
+	"rpm -q xymon-client && ! rpm -q xymon"
 
 exit "$fail"

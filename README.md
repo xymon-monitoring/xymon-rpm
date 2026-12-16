@@ -117,7 +117,7 @@ switches role by itself:
 
 ```sh
 dnf install xymon     # promote a client to a server
-dnf remove xymon      # demote a server to a client; then set XYMSRV
+dnf remove --noautoremove xymon   # demote a server to a client; then set XYMSRV
 ```
 
 SELinux: `%post` tries to load the policy modules, and `%posttrans` labels
@@ -125,7 +125,10 @@ what the packages install when `semanage` is present. This layout has not been t
 under enforcing yet; details, and reporting a denial, in
 [docs/selinux.md](docs/selinux.md).
 
-`dnf remove xymon-client` on a server removes the server too. File
+`--noautoremove` matters: a server installed with `dnf install xymon` has
+`xymon-client` recorded as a dependency, and a plain `dnf remove xymon` would
+remove it too, leaving no Xymon at all. `dnf remove xymon-client` on a server
+removes the server too. File
 locations and everyday tasks are in [docs/admin-guide.md](docs/admin-guide.md).
 
 **Servers on the previous layout cannot upgrade in place.** In the stable

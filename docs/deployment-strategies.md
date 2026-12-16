@@ -56,7 +56,7 @@ running, or a server running with no client: coordination is the admin's.
   drop-in would reach every server too, and a later drop-in cannot remove a
   dependency. The client role instead waits in `xymonlaunch-run` until its
   server answers a ping (at most `XYMONCLIENT_WAIT` seconds, 90 by default).
-- **Role change is `dnf install xymon` / `dnf remove xymon`.** The
+- **Role change is `dnf install xymon` / `dnf remove --noautoremove xymon`.** The
   scriptlets act on install, upgrade and erase. Installing the server
   applies its enable preset and restarts a running client into the server
   role; removing it stops the server, then starts the client role if the
@@ -77,7 +77,7 @@ layout*.
 | Server on a client host | layers on top | fails, file conflicts | coexists silently | layers on top |
 | Units | 2 + guard | 1 | 2 rc scripts | 1, no guard |
 | Double-reporting | guarded | impossible | possible | impossible |
-| Role change | maintainer scripts | scriptlet hacks | manual | `dnf install`/`remove xymon` |
+| Role change | maintainer scripts | scriptlet hacks | manual | `dnf install xymon` / `dnf remove --noautoremove xymon` |
 
 ## Where the files land
 
