@@ -103,7 +103,5 @@ Two nightly schedules catch upstream moving underneath this packaging:
 Once the spec is stable, the intent is to move it and the build workflow into
 `xymon-monitoring/xymon`, the convention Debian packaging follows; this
 repository would remain the publishing target. Upstream already carries two
-unmaintained packagings. Its `rpm/xymon.spec` still installs SysV init
-scripts; its last real change was in 2014, and a 2026 commit only added a
-commented-out `BuildRequires`. Its `debian/` has had one one-line change since
-the 4.3.30 release in 2019. Deciding what happens to those is part of any move.
+unmaintained packagings, `rpm/` (which still installs SysV init scripts) and
+`debian/`; deciding what happens to them is part of any move.

@@ -117,6 +117,11 @@ dnf install xymon     # promote a client to a server
 dnf remove xymon      # demote a server to a client; then set XYMSRV
 ```
 
+SELinux: `%post` loads the policy modules and `%posttrans` labels what the
+packages install, when `semanage` is present. This layout has not been tested
+under enforcing yet; details, and reporting a denial, in
+[docs/selinux.md](docs/selinux.md).
+
 `dnf remove xymon-client` on a server removes the server too. File
 locations and everyday tasks are in [docs/admin-guide.md](docs/admin-guide.md).
 
@@ -257,36 +262,22 @@ each. A manual **build** run can override the snapshot count once
 
 ## Known gaps
 
-Runtime shortfalls waiting on upstream, and what each means on a host. Where
-each upstream pull request stands, with the build gaps this packaging
-compensates for, is tracked in
+What the stable channel's 4.3.31 build lacks; snapshots and previews (4.3.32)
+have both, and both go once stable builds 4.3.32. Upstream changes the spec
+relies on, such as
+[xymon#163](https://github.com/xymon-monitoring/xymon/pull/163) for the
+distribution's hardening flags, are tracked in
 [xymon-rpm#109](https://github.com/xymon-monitoring/xymon-rpm/issues/109).
 
-- **Preprocessor flags are dropped** (`CPPFLAGS`, where Debian's
-  `dpkg-buildflags` puts `_FORTIFY_SOURCE`): a Debian gap,
-  [xymon#444](https://github.com/xymon-monitoring/xymon/issues/444). Fedora
-  and EL put FORTIFY in `CFLAGS`, honoured since
-  [xymon#163](https://github.com/xymon-monitoring/xymon/pull/163).
-- **`/run/xymon`** holds the server's pidfiles and `xymond_rrd`'s control
-  sockets only from 4.3.32 (snapshots, previews):
-  [xymon#219](https://github.com/xymon-monitoring/xymon/pull/219) added the
-  `XYMONRUNDIR` the spec sets. 4.3.31 keeps them in the log directory and
-  `/var/lib/xymon/tmp`. On upgrade `%post` adds `XYMONRUNDIR` to a kept
-  `xymonserver.cfg` that lacks it.
-- **Reload.** `ExecReload` sends `SIGHUP` to `xymonlaunch`. 4.3.31 does not
-  relay it, so use `systemctl restart` there. From 4.3.32,
-  [xymon#172](https://github.com/xymon-monitoring/xymon/pull/172) relays it
-  to the tasks `tasks.cfg` marks `SENDHUP`. Logrotate still uses `copytruncate`.
-- **SELinux.** `%post` loads the policy modules; `%posttrans` labels the
-  daemons, CGIs, web and RRD trees and port 1984, only if `semanage` is
-  installed (`dnf install` brings it as a weak dependency, `rpm -i` does not).
-  Validated on AlmaLinux 8, 9, 10 and Fedora 44; CI runs nothing enforcing.
-  Xymon does not run under the `mls` policy. The modules still carry unused
-  `httpd_cache_t` rules (`rep` and `snap` are `httpd_sys_rw_content_t`).
-  Details, and reporting a denial: [docs/selinux.md](docs/selinux.md).
-- **Host name.** `XYMONSERVERHOSTNAME` is built as `localhost` and rewritten
-  from `uname -n` by `%post` on first install: a package must not carry the
-  build host's name.
+- **`/run/xymon`.** 4.3.31 keeps the server's pidfiles and `xymond_rrd`'s
+  control sockets in `/var/log/xymon` and `/var/lib/xymon/tmp`; from 4.3.32
+  they are in `/run/xymon`
+  ([xymon#219](https://github.com/xymon-monitoring/xymon/pull/219)). An
+  upgrade adds `XYMONRUNDIR` to a kept `xymonserver.cfg` that lacks it.
+- **Reload.** On 4.3.31 `systemctl reload` stops at `xymonlaunch`: use
+  `systemctl restart`. From 4.3.32
+  [xymon#172](https://github.com/xymon-monitoring/xymon/pull/172) passes
+  `SIGHUP` on to the tasks `tasks.cfg` marks `SENDHUP`.
 
 ## Testing
 
@@ -314,7 +305,7 @@ an upstream change to an install path or configure flag the next day.
 ## Building a branch or a pull request
 
 Actions → **build** → *Run workflow* with a ref: `main` (default), `devel`,
-`pr/163`, `preview-4.3.32-1`, or any sha or tag. The run logs the exact
+`pr/<number>`, `preview-4.3.32-1`, or any sha or tag. The run logs the exact
 commit built. Only `main`, a `rel-*` tag (the release flow) and a
 `preview-*` tag whose xymon-experimental release is not a draft publish
 (previews to `xymon-preview` and, for the next release, `xymon-preview-next`);

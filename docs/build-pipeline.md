@@ -102,13 +102,11 @@ stops updating.
 
 `xymon-monitoring/xymon-rpm-archive` holds the published tree as one orphan
 commit: `publish`'s state store, and a copy a person can read or restore. It
-replaced this repository's `gh-pages` branch
-([xymon-rpm#37](https://github.com/xymon-monitoring/xymon-rpm/issues/37)) so a
-clone of the packaging no longer fetches about 460 MB of rpms. It is reached
-with a deploy key, since `github.token` covers only this repository
-([signing.md](signing.md) *Rotating the archive deploy key*). History is not
-kept: nothing reads it, git cannot compress signed rpms against each other,
-and it kept every snapshot `publish.sh`'s retention had pruned.
+is a separate repository so that a clone of the packaging does not fetch the
+rpms. It is reached with a deploy key, since `github.token` covers only this
+repository ([signing.md](signing.md) *Rotating the archive deploy key*).
+History is not kept: nothing reads it, and git cannot compress signed rpms
+against each other.
 
 **The archive has a package before the site does**, by under a minute, because
 `pages` deploys after the archive push. A 404 from the site in that window is

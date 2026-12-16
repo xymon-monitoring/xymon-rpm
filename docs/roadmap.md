@@ -24,26 +24,22 @@ README *Known gaps*. Move anything actionable to a GitHub issue.
     repository with CI, tests and docs, and the version is injected at
     build), so a release build could write one entry from the titles of the
     pull requests merged since the previous release.
-  - `%pretrans` refuses an upgrade from the self-contained server layout and
-    migrates older layouts; each piece goes once no supported upgrade starts
-    from the layout it handles.
+  - `%pretrans` refuses an upgrade from the self-contained server layout,
+    then migrates older layouts. A refused server never reaches the
+    migrations, but a reinstall does: after `dnf remove xymon`, a directory
+    still holding the admin's files stays where the new package wants a
+    symlink, and the migration moves it. Each piece goes once no supported
+    upgrade or reinstall starts from the layout it handles.
 - **Moving upstream.** [upstream.md](upstream.md) *Where the packaging should
   eventually live* intends to move the spec and workflow into
   `xymon-monitoring/xymon`, leaving this repository as the publish target.
   That includes deciding the fate of upstream's unmaintained `rpm/` and
   `debian/` packagings.
-- **The client's drop-in directories.** *Decided and done.* The spec
-  creates `clientlaunch.d` and `xymonclient.d`, which `clientlaunch.cfg` and
-  `xymonclient.cfg` declare `optional` and nothing created before 4.3.32, so
-  a drop-in was silently never read (xymon#522, landed here as
-  [xymon-rpm#66](https://github.com/xymon-monitoring/xymon-rpm/pull/66)).
-  Without them a client task means editing the `%config(noreplace)`
-  `clientlaunch.cfg`, which then stops following upstream. xymon#411 makes
-  the build create them from 4.3.32; the spec's `install -d` stays while the
-  stable channel builds 4.3.31. `%files client` globs `/etc/xymon-client`,
-  because `check-files` never reports an unpackaged directory. Both belong
-  to `xymon-client`; on a server `clientlaunch.d` is unused, and extra server
-  tasks go in `tasks.d`.
+- **The client's drop-in directories.** Done, from xymon#522
+  ([xymon-rpm#66](https://github.com/xymon-monitoring/xymon-rpm/pull/66));
+  what is left is the spec's `install -d` for `clientlaunch.d` and
+  `xymonclient.d`, which goes once the stable channel builds 4.3.32, where
+  the build makes them itself (xymon#411).
 
 ## Packaging work
 

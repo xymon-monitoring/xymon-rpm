@@ -27,8 +27,7 @@ Two builds (a client build set aside, then a server build). The server
 package embeds its own client and declares no relation to `xymon-client`.
 The exclusion is implicit: both ship `/usr/bin/xymon`, `/usr/sbin/xymonlaunch`
 and others, so rpm refuses to install both with raw file-conflict errors.
-Both use the same unit name, so no guard is needed. The scriptlets carry
-literal "this is a hack" comments.
+Both use the same unit name, so no guard is needed.
 
 ## FreeBSD: two ports, no relationship
 
@@ -63,13 +62,10 @@ running, or a server running with no client: coordination is the admin's.
   role; removing it stops the server, then starts the client role if the
   unit is enabled. An upgrade changes no role.
 
-From 20 Aug 2026 (`1141ee2`) `xymon` was self-contained: it shipped the
-client tree, its config and the unit, and conflicted with `xymon-client`,
-which shipped the same files again, so every client file had two owners.
-The current layout keeps its single unit and returns to the dependency.
-Servers from that layout are refused an in-place upgrade; the admin removes
-and reinstalls ([admin-guide.md](admin-guide.md) *Upgrading from the
-previous layout*).
+Servers from the previous, self-contained layout (the server shipping the
+client tree and conflicting with `xymon-client`) are reinstalled, not
+upgraded: [admin-guide.md](admin-guide.md) *Upgrading from the previous
+layout*.
 
 ## Side by side
 
