@@ -1,69 +1,51 @@
 # Where things live, and how to run them
 
-Every host has the **client** (`xymon-client`); a **server** adds `xymon`,
-which requires it. Both roles run the same service, `xymonlaunch.service`,
-so every command below is identical everywhere; only the files differ. A
-server monitors *itself* through that client, driven from its own
-`tasks.cfg`, so client files on a server are normal.
+Every host has the **client**, `xymon-client`. A **server** adds `xymon`,
+which requires the client of the same build. Both roles run one service,
+`xymonlaunch.service`, so the commands below are the same everywhere. A
+server monitors itself through its own client, run from `tasks.cfg`.
 
 ## The layout
 
-Five roots: `/etc` config, `/usr/lib` programs, `/usr/share` static web
-content, `/var/lib` server data, `/var/log` logs.
-
-A **server host** (`xymon`):
-
-```
-/etc/xymon/                     server config
-├── hosts.cfg                   what is monitored
-├── tasks.cfg                   what the server runs (incl. its own client)
-├── xymonserver.cfg             server identity, paths, URLs
-├── alerts.cfg analysis.cfg graphs.cfg rrddefinitions.cfg …
-├── hosts.d/ alerts.d/ tasks.d/ …    drop-ins
-├── web/                        page headers, footers, forms
-└── xymonpasswd  xymongroups    web logins (apache-owned)
-/etc/xymon-client/              the client's config (xymon-client)
-/etc/sysconfig/xymonlaunch      XYMONLAUNCHOPTS
-/etc/httpd/conf.d/xymon-apache.conf   serves /xymon, /xymon-cgi/, /xymon-seccgi/
-/usr/lib/xymon/
-├── server/bin/                 xymond, xymongen, xymonnet, xymond_*
-├── cgi-bin/  cgi-secure/       web CGIs (cgi-secure needs a login)
-└── client/                     the client (xymon-client)
-/usr/share/xymon/www/           gifs/ help/ menu/ — static web content
-/var/lib/xymon/                 rrd/ hist/ histlogs/ hostdata/ acks/ …
-└── www/                        what xymongen writes, + symlinks to the static content and to rep/ snap/
-/var/cache/xymon/www/           rep/ snap/ — on-demand reports and snapshots, safe to delete
-/var/log/xymon/                 xymonlaunch.log xymond.log xymonclient.log …
-/usr/bin/xymon  /usr/bin/xymoncmd  /usr/sbin/xymonlaunch   for typing by hand
-```
-
-A **client host** (`xymon-client`) has only the client half:
+What `xymon-client` installs, on every host:
 
 ```
 /etc/xymon-client/              xymonclient.cfg (XYMSRV), clientlaunch.cfg, localclient.cfg
-├── clientlaunch.d/             drop-ins: extra tasks
+├── clientlaunch.d/             drop-ins: extra client tasks
 └── xymonclient.d/              drop-ins: extra client settings
-/etc/sysconfig/xymon-client     MACHINEDOTS, SERVEROSTYPE
-/etc/logrotate.d/xymon          (xymon-client, so on every host)
-/usr/lib/xymon/client/bin/      xymonclient.sh, logfetch, clientupdate, xymonlaunch,
-                                xymond_client (for --local) …
+/etc/sysconfig/xymon-client     XYMONCLIENT_WAIT, MACHINEDOTS, SERVEROSTYPE
+/etc/logrotate.d/xymon
+/usr/lib/xymon/client/bin/      xymonclient.sh, logfetch, xymonlaunch, xymond_client …
 /usr/lib/xymon/client/ext/  local/   your own extension scripts
+/usr/lib/systemd/system/xymonlaunch.service   + xymonlaunch.service.d/client.conf
 /var/log/xymon/                 xymonclient.log …
 ```
 
-The service and its drop-ins: `client.conf` on every host, and `server.conf`
-too on a server:
+What `xymon` adds on a server:
 
 ```
-/usr/lib/systemd/system/xymonlaunch.service
-/usr/lib/systemd/system/xymonlaunch.service.d/{client,server}.conf
+/etc/xymon/                     hosts.cfg, tasks.cfg, xymonserver.cfg, alerts.cfg,
+├── hosts.d/ tasks.d/ alerts.d/ …     analysis.cfg, graphs.cfg … and their drop-ins
+├── web/                        page headers, footers, forms
+└── xymonpasswd  xymongroups    web logins (owned by apache)
+/etc/sysconfig/xymonlaunch      XYMONLAUNCHOPTS
+/etc/httpd/conf.d/xymon-apache.conf   serves /xymon, /xymon-cgi/, /xymon-seccgi/
+/usr/lib/systemd/system/xymonlaunch.service.d/server.conf
+/usr/lib/xymon/server/bin/      xymond, xymongen, xymonnet …
+/usr/lib/xymon/cgi-bin/  cgi-secure/   web CGIs (cgi-secure needs a login)
+/usr/share/xymon/www/           gifs/ help/ menu/ (static web content)
+/var/lib/xymon/                 rrd/ hist/ histlogs/ hostdata/ acks/ www/ …
+/var/cache/xymon/www/           rep/ snap/ (on-demand reports, safe to delete)
+/run/xymon/                     pidfiles and xymond_rrd's sockets (from 4.3.32)
+/usr/bin/xymon  /usr/bin/xymoncmd  /usr/sbin/xymonlaunch   for use by hand
 ```
 
-Nothing writes inside `/usr/lib`: symlinks redirect everything mutable into
-`/etc` and `/var` (the client's `tmp` into `/var/tmp`). `/run/xymon`, created
-by tmpfiles, holds the server's pidfiles and `xymond_rrd`'s control sockets
-from 4.3.32 (snapshots built since 8 Nov 2026). A 4.3.31 server keeps them in
-`/var/log/xymon` and `/var/lib/xymon/tmp`.
+Nothing is written under `/usr/lib`: symlinks lead to `/etc` and `/var`.
+4.3.31 keeps pidfiles in `/var/log/xymon` and sockets in `/var/lib/xymon/tmp`.
+
+**Your own files** go in the `*.d` drop-in directories: no package owns them,
+so they survive upgrades and removal. An edited shipped file stops upgrading;
+rpm leaves the new one beside it as `.rpmnew`, to merge by hand.
 
 ## Running the service
 
@@ -73,169 +55,115 @@ systemctl start|stop|restart xymonlaunch
 journalctl -u xymonlaunch -f
 ```
 
-The real logs are files under `/var/log/xymon/`: on a server, start with
-`xymonlaunch.log`, `xymond.log` and `xymonclient.log`; on a client,
-`xymonclient.log`. A client's `xymonlaunch` runs without `--log`, so its own
-messages go to the journal.
+Logs are in `/var/log/xymon/`. A client's `xymonlaunch` has no `--log`, so
+its own messages go to the journal.
 
-At start, a client waits until its Xymon server (`XYMSRV`) answers, so its
-first report after boot is not lost to a network still coming up. It gives
-up after 90 seconds and starts anyway, saying so in the journal. Set
-`XYMONCLIENT_WAIT` in `/etc/sysconfig/xymon-client` to change that (0: no
-wait). A server does not wait: its own client reports over `127.0.0.1`.
+At start, a client waits for its server (`XYMSRV`) to answer a ping, at most
+`XYMONCLIENT_WAIT` seconds (default 90, 0 for none; in
+`/etc/sysconfig/xymon-client`). No wait on a server or with `XYMSRV="0.0.0.0"`.
 
-`systemctl reload` sends `SIGHUP`. `xymonlaunch` acts on it (rereads
-`tasks.cfg`, reopens its log) but does not pass it to the daemons it started.
-Use `restart` to reach those until upstream
-[xymon#172](https://github.com/xymon-monitoring/xymon/pull/172) merges.
-
-To tell which role is running (only the client names `clientlaunch.cfg`):
-
-```sh
-tr '\0' ' ' < /proc/"$(systemctl show -p MainPID --value xymonlaunch)"/cmdline; echo
-```
+`systemctl reload` reaches `xymonlaunch` but not the daemons it started: use
+`restart` until [xymon#172](https://github.com/xymon-monitoring/xymon/pull/172)
+is merged.
 
 ## Client tasks
 
 - **Point it at the server.** Set `XYMSRV` in
-  `/etc/xymon-client/xymonclient.cfg` (ships as `127.0.0.1`, right only on the
-  server itself), then restart. For several servers, use
-  `XYMSERVERS="ip1 ip2"` with `XYMSRV="0.0.0.0"`.
-- **Enable at boot.** A fresh client does not enable itself (it would report
-  to the unconfigured default): `systemctl enable --now xymonlaunch`.
+  `/etc/xymon-client/xymonclient.cfg` and restart. It ships as `127.0.0.1`,
+  right only on a server. Several servers: `XYMSERVERS="ip1 ip2"`, `XYMSRV="0.0.0.0"`.
+- **Enable at boot.** A fresh client is not enabled, so that it does not
+  report to `127.0.0.1`: `systemctl enable --now xymonlaunch`.
 - **Set the reported name.** `MACHINEDOTS` in `/etc/sysconfig/xymon-client`
-  must match the name in the server's `hosts.cfg`, or data arrives as a ghost.
-  `SERVEROSTYPE` overrides the OS collector. Both default from `uname` when
-  unset.
-- **Add a check.** A script in `/usr/lib/xymon/client/ext/` plus a `[name]`
-  stanza in a file of your own under `/etc/xymon-client/clientlaunch.d/`,
-  not in `clientlaunch.cfg`. That file is `%config(noreplace)`: once you edit
-  it, rpm keeps your copy, so nothing upstream changes in it reaches the host.
-  The day it does change, you get a `.rpmnew` to merge by hand. A drop-in
-  belongs to you, and the shipped file keeps upgrading.
-- **Analyse locally.** The client already ships `xymond_client`, so put rules
-  in `localclient.cfg` and add `--local` to the client's entry in
-  `clientlaunch.cfg`. (This was the separate `xymon-client-local` package.)
+  must match the name in the server's `hosts.cfg`. `SERVEROSTYPE` picks the OS
+  collector. Both default from `uname`.
+- **Add a check.** A script in `/usr/lib/xymon/client/ext/`, and a `[name]`
+  stanza in a file of your own in `/etc/xymon-client/clientlaunch.d/`.
+- **Analyse locally.** Put rules in `localclient.cfg` and add `--local` to
+  the client's entry in `clientlaunch.cfg`. `xymond_client` is part of
+  `xymon-client`.
 
 ## Server tasks
 
 - **Add a host.** Edit `/etc/xymon/hosts.cfg` (or a file in `hosts.d/`), then
-  restart. The name must match what the client reports, and **the address must
-  be unique**: Xymon keys hosts by address, so a second entry for an address
-  already listed is ignored. Rename the existing entry instead. An unmatched
-  host still shows green from network tests while its client data is never
-  analysed.
-- **Web access.** The UI is `http://<server>/xymon/`. The packages install
-  no web server, only the Apache config, so unless another server is
-  configured, install and start httpd. firewalld's default zone does not
-  admit HTTP, so with firewalld running, let browsers in. If
-  httpd serves the UI over TLS, add `--add-service=https` too; `mod_ssl` is
-  not pulled in by these packages.
+  restart. The name must match what the client reports. **Each address must
+  be unique**: Xymon keys hosts by address and ignores a second entry for the
+  same one. A host whose client data matches no entry still shows green from
+  the network tests, but its cpu, disk and memory are never analysed.
+- **Web access.** The UI is `http://<server>/xymon/`. Only the Apache config
+  is installed, not Apache itself. firewalld's default zone does not allow
+  HTTP. For TLS, add `mod_ssl` and the `https` service yourself.
 
   ```sh
   dnf install httpd && systemctl enable --now httpd
   firewall-cmd --permanent --add-service=http && firewall-cmd --reload
+  htpasswd /etc/xymon/xymonpasswd alice     # the login for cgi-secure; -c not needed
   ```
 
-  The authenticated CGIs read `/etc/xymon/xymonpasswd`, which ships empty and
-  `apache`-owned. Add a user before anyone can log in:
-
-  ```sh
-  htpasswd /etc/xymon/xymonpasswd alice     # -c only for the first user
-  ```
-
-- **Let clients in.** Clients report to port 1984. firewalld ships a service
-  for it, `bb`, on every release these packages are built for. With firewalld
-  running:
+- **Let clients in.** Clients report to TCP port 1984, firewalld's `bb`
+  service:
 
   ```sh
   firewall-cmd --permanent --add-service=bb && firewall-cmd --reload
   ```
 
-- **Clients over TLS** (from 4.3.32; snapshots and previews have it now).
-  xymond takes TLS on a port of its own, 1985 by default, once it has a
-  `--tls-listen` address on its `[xymond]` command in `tasks.cfg`, and a
-  certificate and key: `/etc/xymon/tls/xymond.pem` and `xymond.key` unless
-  `xymonserver.cfg` names others. xymon-tls(7) has the steps. firewalld has no
-  service for 1985, so open the port itself:
+- **Clients over TLS** (from 4.3.32): add `--tls-listen` to `[xymond]` in
+  `tasks.cfg` (port 1985 by default) and install `/etc/xymon/tls/xymond.pem`
+  and `xymond.key`; xymon-tls(7) has the steps. Open the port, or clients on
+  `xymons://` go purple. SELinux needs nothing ([selinux.md](selinux.md)).
 
   ```sh
   firewall-cmd --permanent --add-port=1985/tcp && firewall-cmd --reload
   ```
 
-  Without it, a client moved to `xymons://` reports nothing and its columns go
-  purple. SELinux needs nothing for 1985: [selinux.md](selinux.md) says why.
-
-- **Config files.** Alerts in `alerts.cfg`, thresholds in `analysis.cfg`,
-  graphs in `graphs.cfg` / `rrddefinitions.cfg`; each has a `.d/` directory for
-  drop-ins.
-- **Server identity.** `xymonserver.cfg`. On first install, `%post` rewrites
-  `XYMONSERVERHOSTNAME` and `XYMONSERVERWWWNAME` to the real hostname, and
-  renames the `localhost` entry in `hosts.cfg` to it. Change them if you
-  rename the host.
-- **Its own monitoring.** The `[xymonclient]` stanza in `tasks.cfg` runs the
-  client against `/etc/xymon-client/xymonclient.cfg`. That is why a
-  server's `XYMSRV` stays `127.0.0.1`. Do not "fix" it.
+- **Extra server tasks** go in `/etc/xymon/tasks.d/`. `clientlaunch.d` is not
+  read on a server.
+- **Server identity.** First install sets `XYMONSERVERHOSTNAME`,
+  `XYMONSERVERWWWNAME` (`xymonserver.cfg`) and the `localhost` entry in
+  `hosts.cfg` to the host name. Change them if you rename the host.
 
 ## Changing a host's role
 
 ```sh
-dnf install xymon     # promote a client to the server
-dnf remove xymon      # demote a server to a client
+dnf install xymon     # client -> server
+dnf remove xymon      # server -> client
 ```
 
-A running service switches role by itself: installing the server restarts
-it as the server, and removing the server restarts it as the client, if the
-unit is enabled. The server stops cleanly first, so xymond's children
-finish their checkpoints. Installing the server applies its preset, which
-enables the unit. **After a demotion, set `XYMSRV`**: the former server's
-config still says `127.0.0.1`. `dnf remove xymon-client` on a server
-removes the server too.
+A running service restarts in the new role by itself; when the server is
+removed, the client role starts only if the unit is enabled. Installing the
+server enables the unit but does not start a stopped one. **After a
+demotion, set `XYMSRV`**: it still says `127.0.0.1`. `dnf remove
+xymon-client` removes the server too.
 
 ## Upgrading from the previous layout
 
-Up to the 4.3.32 snapshots of December 2026, `xymon` shipped the client
-tree itself and conflicted with `xymon-client`. The new packages refuse to
-upgrade such a server in place: `dnf upgrade` stops with a message, and
-nothing is changed. To move a server over:
+In the stable 4.3.31 packages, and in snapshots and previews built before
+16 December 2026, `xymon` shipped the client tree itself and conflicted with
+`xymon-client`. Such a server cannot be
+upgraded in place: `dnf upgrade` stops with a message and leaves the Xymon
+packages as they were. Reinstall instead:
 
 ```sh
 cp -a /etc/xymon /etc/xymon-client /root/     # keep your configuration
 dnf remove xymon
 dnf install xymon
+systemctl enable --now xymonlaunch
 ```
 
-then put back what you changed in `/root/xymon` and `/root/xymon-client`.
-A client-only host upgrades as usual.
+Then copy back what you had changed from `/root/xymon` and
+`/root/xymon-client`. Client-only hosts upgrade normally.
 
 ## When something is wrong
 
-| Symptom | Look here |
+| Symptom | Check |
 | --- | --- |
-| Host missing from the web UI | in `hosts.cfg`? `MACHINEDOTS` matching? unit running? |
-| Host shows as a "ghost" | reported name differs from `hosts.cfg` |
-| Host green but no cpu/disk/memory | not matched in `hosts.cfg` — check for a duplicate address |
-| Client runs, no data arrives | `XYMSRV`; port 1984 reachable (firewalld service `bb` on the server); `xymonclient.log` |
-| Sections empty (ifstat, ports, route; uptime, free, ps) | `net-tools` or `procps-ng` missing, or the collector failed: `xymonclient.log` |
-| Web UI loads on the server but not from elsewhere | firewalld service `http` (or `https`) on the server |
-| Web pages 500 | `xymonpasswd` missing or not `apache`-owned; httpd error log |
-| Nothing running after a role change | the unit was disabled: `systemctl enable --now xymonlaunch` |
+| Host missing from the web UI | `hosts.cfg` entry; `MACHINEDOTS` matches; unit running |
+| Host green but no cpu, disk or memory | name differs from `hosts.cfg`, or a duplicate address |
+| Client runs, no data arrives | `XYMSRV`; port 1984 open on the server; `xymonclient.log` |
+| Web UI works on the server only | firewalld `http`/`https` service on the server |
+| Nothing running after a role change | unit disabled: `systemctl enable --now xymonlaunch` |
 
-## Package versions: snapshots, previews and releases
+## Repositories
 
-Three kinds of package come from the same spec:
-
-| Kind | Built from | Channel |
-| --- | --- | --- |
-| **Release** | a `rel-*` tag; 4.3.31 is the first | stable, enabled by the repo file |
-| **Snapshot** | upstream `main`, nightly when it or the packaging has moved | `xymon-snapshot`, off by default |
-| **Preview** | xymon-experimental: `main` plus the pull requests of a milestone and those before it, mostly unreviewed | `xymon-preview-next` (the next release) or `xymon-preview` (every unreleased milestone), off by default |
-
-Enable one preview channel, not together with the snapshot channel; the
-README's *Previews* has the commands. A snapshot or preview sorts below the
-eventual release, so a snapshot host is absorbed into the stable channel
-cleanly when the release lands. How the version strings are built, and why,
-is in the README's *Versioning*.
-
-How this packaging compares with Debian's, Terabithia's and FreeBSD's:
-[deployment-strategies.md](deployment-strategies.md).
+The README describes the release, snapshot and preview repositories and the
+version scheme. [deployment-strategies.md](deployment-strategies.md) compares
+this packaging with Debian's, Terabithia's and FreeBSD's.
