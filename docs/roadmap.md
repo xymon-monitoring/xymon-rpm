@@ -24,9 +24,12 @@ README *Known gaps*. Move anything actionable to a GitHub issue.
     repository with CI, tests and docs, and the version is injected at
     build), so a release build could write one entry from the titles of the
     pull requests merged since the previous release.
-  - `%pretrans` refuses an upgrade from the self-contained server layout and
-    migrates older layouts; each piece goes once no supported upgrade starts
-    from the layout it handles.
+  - `%pretrans` refuses an upgrade from the self-contained server layout,
+    then migrates older layouts. A refused server never reaches the
+    migrations, but a reinstall does: after `dnf remove xymon`, a directory
+    still holding the admin's files stays where the new package wants a
+    symlink, and the migration moves it. Each piece goes once no supported
+    upgrade or reinstall starts from the layout it handles.
 - **Moving upstream.** [upstream.md](upstream.md) *Where the packaging should
   eventually live* intends to move the spec and workflow into
   `xymon-monitoring/xymon`, leaving this repository as the publish target.

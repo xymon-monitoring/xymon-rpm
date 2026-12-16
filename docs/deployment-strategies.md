@@ -27,8 +27,7 @@ Two builds (a client build set aside, then a server build). The server
 package embeds its own client and declares no relation to `xymon-client`.
 The exclusion is implicit: both ship `/usr/bin/xymon`, `/usr/sbin/xymonlaunch`
 and others, so rpm refuses to install both with raw file-conflict errors.
-Both use the same unit name, so no guard is needed. The scriptlets carry
-literal "this is a hack" comments.
+Both use the same unit name, so no guard is needed.
 
 ## FreeBSD: two ports, no relationship
 
