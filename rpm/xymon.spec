@@ -444,7 +444,7 @@ INSTALLTMPDIR=%{_sharedstatedir}/xymon/tmp \
 INSTALLWWWDIR=%{_sharedstatedir}/xymon/www \
 INSTALLSTATICWWWDIR=%{_datadir}/xymon/www \
 INSTALLCLIENTETCDIR=%{_sysconfdir}/xymon-client \
-INSTALLCLIENTTMPDIR=%{_tmppath} \
+INSTALLCLIENTTMPDIR=/var/tmp \
 INSTALLCLIENTLOGDIR=%{_localstatedir}/log/xymon \
 INSTALLSYSTEMDDIR=%{_unitdir} \
 INSTALLENVDIR=%{_sysconfdir}/sysconfig \
@@ -645,7 +645,7 @@ PC
 # channel builds 4.3.32.
 if [ ! -L %{buildroot}%{xymonhome}/client/etc ]; then
     rm -rf %{buildroot}%{xymonhome}/client/tmp %{buildroot}%{xymonhome}/client/logs
-    ln -sf %{_tmppath}            %{buildroot}%{xymonhome}/client/tmp
+    ln -sf /var/tmp                %{buildroot}%{xymonhome}/client/tmp
     ln -sf %{_localstatedir}/log/xymon %{buildroot}%{xymonhome}/client/logs
 
     install -d %{buildroot}%{_sysconfdir}/xymon-client
