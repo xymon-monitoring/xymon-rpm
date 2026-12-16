@@ -11,7 +11,8 @@ tests, and publishes. It runs on:
 `previews.yml` (nightly, `47 1 * * *`) also dispatches it, for each
 xymon-experimental milestone whose build is not in the archive yet: the newest
 published preview as `xymon_ref=preview-<milestone>-<n>` while xymon has no
-`rel-<milestone>` tag, then `xymon_ref=rel-<milestone>` until the stable
+`rel-<milestone>` tag and the milestone is open (one closed without a
+release gets nothing, and the publish step drops its previews), then `xymon_ref=rel-<milestone>` until the stable
 channel holds it. Nothing else starts a release build automatically; a
 maintainer can also dispatch a `rel-*` tag by hand. A failed build is
 dispatched again the next night, since the archive records only successes.
