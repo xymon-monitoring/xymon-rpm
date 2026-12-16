@@ -65,8 +65,19 @@ check "the dispatcher will pick the client role (no server tree)" \
 # client package now, so a client can evaluate thresholds locally (--local).
 # It is a separate binary from the server daemon xymond, so the role above is
 # still the client's.
-check "the client-only host ships xymond_client for local analysis" \
-	"test -x /usr/lib/xymon/server/bin/xymond_client"
+check "the client-only host ships xymond_client where --local runs it" \
+	"test -x /usr/lib/xymon/client/bin/xymond_client &&
+	 test ! -e /usr/lib/xymon/server"
+
+# Run it, not only find it: xymonclient.sh --local runs
+# $XYMONHOME/bin/xymond_client, and for years the package put the program in
+# server/bin, where the file check above passed and --local failed on every
+# run. --no-update makes xymond_client print the statuses it would send.
+command -v runuser >/dev/null 2>&1 || dnf -y install util-linux >/dev/null 2>&1 || :
+check "a client in local mode analyses its own data" \
+	"runuser -u xymon -- /usr/lib/xymon/client/bin/xymoncmd sh -c \
+		'cd /tmp && LOCAL_CLIENTOPTS=--no-update /usr/lib/xymon/client/bin/xymonclient.sh --local' |
+	 grep -aq 'status [^ ]*\.disk '"
 
 check "the client provides xymon-client-local, the subpackage folded into it" \
 	"rpm -q --provides xymon-client | grep -q '^xymon-client-local'"
@@ -342,6 +353,6 @@ check "the shared unit survived and the drop-ins swapped back" \
 	 ! test -e /usr/lib/systemd/system/xymonlaunch.service.d/server.conf"
 
 check "local analysis survived the demotion (xymond_client comes with the client)" \
-	"test -x /usr/lib/xymon/server/bin/xymond_client"
+	"test -x /usr/lib/xymon/client/bin/xymond_client"
 
 exit "$fail"
