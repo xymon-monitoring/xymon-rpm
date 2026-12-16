@@ -101,9 +101,9 @@ Source3:        xymonlaunch-run
 #   (the buildroot can hold only one file per path):
 Source14:       xymonlaunch-server.conf
 Source15:       xymonlaunch-client.conf
-#   the same two for the generated unit (xymon#415): its base is upstream's,
-#   so only this packaging's differences ride in the drop-ins
-Source17:       xymonlaunch-generated-server.conf
+#   the client's for the generated unit (xymon#415): its base is upstream's,
+#   so only this packaging's differences ride in it; the server's drop-in is
+#   Source14 on both paths
 Source18:       xymonlaunch-generated-client.conf
 Source4:        xymonlaunch.service.preset
 Source5:        xymon-tmpfiles.conf
@@ -166,7 +166,7 @@ Source16:       clientupdate
 # the server, the client it requires, and the tools that require it.
 %global refuse_old_layout %{expand:
 if posix.stat("%{xymonhome}/client/bin/xymonlaunch-run") and
-   not posix.stat("%{_unitdir}/xymonlaunch.service.d/client.conf") then
+   not posix.stat("%{clientconf}") then
   error("xymon: cannot upgrade in place from the previous package layout.\\n" ..
         "Back up /etc/xymon and /etc/xymon-client, then run\\n" ..
         "  dnf remove xymon && dnf install xymon\\n" ..
@@ -390,16 +390,6 @@ need them.
 # `+=` and drops lib/Makefile's -I../include, while the environment is
 # what build/Makefile.Linux now reads, taking CFLAGS with `?=` and
 # carrying $(LDFLAGS) into every link rule (xymon#163).
-#
-# Before that, neither channel worked and the packages shipped Xymon's own
-# -g -O2 with no FORTIFY, stack-protector or PIE. CFLAGS was assigned with
-# a plain `=` and discarded while LDFLAGS survived, so exporting both
-# compiled without -fPIC and linked with -pie -- which is why the build
-# carried -no-pie, to undo that on Fedora and EL10, whose gcc is built
-# --enable-default-pie and whose link died on an R_X86_64_32 relocation
-# against non-PIC objects. Objects compiled from %%{optflags} carry -fPIE,
-# so the relocation does not arise and the workaround goes with the gap it
-# worked around.
 export CFLAGS="%{optflags}"
 # Guarded: an unconditional export would clear LDFLAGS on any target where
 # the macro is undefined, which is worse than leaving it alone.
@@ -506,13 +496,15 @@ install -d %{buildroot}%{dropindir}
 # file, not the version: a preview integrating xymon#415 is 4.3.32 before it merges,
 # and the stable channel stays 4.3.31 until it does.
 if [ -f %{buildroot}%{_unitdir}/xymonlaunch.service ]; then
-    install -Dpm 0644 %{SOURCE17} %{buildroot}%{serverconf}
     install -Dpm 0644 %{SOURCE18} %{buildroot}%{clientconf}
 else
     install -Dpm 0644 %{SOURCE1}  %{buildroot}%{_unitdir}/xymonlaunch.service
-    install -Dpm 0644 %{SOURCE14} %{buildroot}%{serverconf}
     install -Dpm 0644 %{SOURCE15} %{buildroot}%{clientconf}
 fi
+# The server's drop-in is the same on both paths: client.conf, installed on
+# every server because xymon requires xymon-client, already carries the rest,
+# and is read first, so server.conf only sets the server's kill back.
+install -Dpm 0644 %{SOURCE14} %{buildroot}%{serverconf}
 install -Dpm 0644 %{SOURCE4}  %{buildroot}%{_presetdir}/50-xymonlaunch.preset
 install -Dpm 0644 %{SOURCE5}  %{buildroot}%{_tmpfilesdir}/xymon.conf
 install -Dpm 0644 %{SOURCE6}  %{buildroot}%{_sysconfdir}/logrotate.d/xymon
@@ -680,17 +672,9 @@ if [ ! -L %{buildroot}%{xymonhome}/client/etc ]; then
                %{buildroot}%{_sysconfdir}/xymon-client/xymonclient.d
 fi
 
-# Both drop-in directories are in the one buildroot, whoever made them, and
-# both belong to xymon-client, so a server has them too. The server's own
-# client reads xymonclient.cfg, and with it xymonclient.d. It never reads
-# clientlaunch.cfg (the server launches its client from tasks.cfg), so on a
-# server a drop-in in clientlaunch.d is unused; extra server tasks belong in
-# tasks.d.
-
 %pretrans -p <lua>
 %refuse_old_layout
 %migrate_tree
-movetree("%{xymonhome}/client/etc", "%{_sysconfdir}/xymon-client")
 movetree("%{_sharedstatedir}/xymon/www/gifs", "%{_datadir}/xymon/www/gifs")
 movetree("%{_sharedstatedir}/xymon/www/help", "%{_datadir}/xymon/www/help")
 movetree("%{_sharedstatedir}/xymon/www/menu", "%{_datadir}/xymon/www/menu")
@@ -914,11 +898,6 @@ if [ $1 -eq 0 ] && command -v semanage >/dev/null 2>&1; then
     semanage fcontext -d '%{_sharedstatedir}/xymon/hostdata(/.*)?' 2>/dev/null || :
     semanage fcontext -d '%{_sysconfdir}/xymon/critical\.cfg(\.bak)?' 2>/dev/null || :
     semanage fcontext -d '%{_sysconfdir}/xymon/xymonpasswd'        2>/dev/null || :
-    # Shared with the client package, which stays after a demotion and still
-    # needs the rule for its client/bin; client.conf says it is there.
-    if [ ! -e %{clientconf} ]; then
-        semanage fcontext -d '%{xymonhome}/client/bin(/.*)?'       2>/dev/null || :
-    fi
     # Before the module goes: semodule will not remove a type in use.
     semanage port -d -t xymon_port_t -p tcp 1984 2>/dev/null || :
 fi
@@ -953,8 +932,7 @@ fi
 %dir %{_sysconfdir}/xymon/tasks.d
 %dir %{_sysconfdir}/xymon/web
 %config(noreplace) %{_sysconfdir}/xymon/*
-# Apache-writable overrides of the glob above (the later entry wins, as
-# with logfetch below): the critical-editor CGI writes critical.cfg, and
+# Apache-writable overrides of the glob above (the later entry wins): the critical-editor CGI writes critical.cfg, and
 # httpd reads the auth files the shipped apache config points at.
 %config(noreplace) %attr(0644,apache,apache) %{_sysconfdir}/xymon/critical.cfg
 %config(noreplace) %attr(0644,apache,apache) %{_sysconfdir}/xymon/critical.cfg.bak
@@ -1067,8 +1045,6 @@ exit 0
 %config(noreplace) %{_sysconfdir}/sysconfig/xymon-client
 %dir %{xymonhome}
 %client_tree_filelist
-# Named explicitly so a glob-behaviour change cannot drop it.
-%dir %{_sysconfdir}/xymon-client/clientlaunch.d
 %attr(0755,xymon,xymon) %dir %{_localstatedir}/log/xymon
 %if %{with selinux}
 %{_datadir}/selinux/*/xymon-client.pp
